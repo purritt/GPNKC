@@ -1,0 +1,87 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file: 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'">
+<title>Автопилот · загрузка трассы</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#12383b;background:#e8f4f4;font:600 14px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}canvas{display:block;width:100vw;height:100dvh}.box{position:fixed;display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid #fff9;border-radius:16px;background:#fffffff0;box-shadow:0 3px 14px #14363224}#stats{left:16px;top:16px}#clock{font-size:26px;letter-spacing:-.7px}small{display:block;font-size:11px;color:#407076;font-weight:650}#resources{right:16px;top:16px}#status{left:50%;top:32%;transform:translate(-50%,-50%);font-size:19px;text-align:center;max-width:95vw;white-space:pre-line}#keys{bottom:22px;left:50%;transform:translateX(-50%);gap:4px;padding:6px;white-space:nowrap}#actions{bottom:22px;right:16px;padding:6px;gap:4px}button,kbd{font:650 14px/1 -apple-system,BlinkMacSystemFont,sans-serif;border:none;background:#eaf1f0;color:#365052;padding:10px 12px;border-radius:10px}button{cursor:pointer}button:hover{background:#c9e8e0}kbd.on{color:white;background:#00825d}#brake.on{background:#da3f26}#turbo.on{color:#492e00;background:#ffca58}#status:empty{display:none} @media(max-width:870px){#actions{bottom:74px}#stats,#resources{gap:7px;top:6px;padding:8px;font-size:12px}#clock{font-size:18px}#stats{left:6px}#resources{right:6px}small{font-size:10px}#actions{right:6px}kbd,button{padding:9px;font-size:12px}}@media(max-width:530px){#resources{top:68px}#stats{right:6px;justify-content:space-between}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div class="box" id="stats"><div><small>Автопилот · локально</small><span id="clock">0:00,000</span></div><b id="kmh">0 км/ч</b><span id="state"></span></div>
+<div class="box" id="resources"><div><small>Силы</small><b id="power">100%</b></div><div><small>Турбо</small><b id="boost">3,00 с</b></div><div><small>Батарейки</small><b id="cells">0 / 14</b></div></div>
+<div id="status" class="box">Загружаю трассу…</div>
+<div class="box" id="keys"><kbd>A</kbd><kbd>W</kbd><kbd id="brake">S</kbd><kbd>D</kbd><kbd>E</kbd><kbd id="turbo">Пробел</kbd></div>
+<div class="box" id="actions"><button id="again">Заново</button><button id="pause">Пауза</button><button id="rate">1×</button><button id="slalom">Змейка</button></div>
+<!--CLIENT-->
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+function failed(e){$('status').textContent='Не удалось запустить: '+(e?.message||e);document.title='Автопилот · ошибка'}
+window.addEventListener('error',e=>failed(e.error||e.message));window.addEventListener('unhandledrejection',e=>failed(e.reason));
+// Подключаем только локальные модули сцены, трассы и физики, не запускаем приложение с учётной записью.
+const factories=new Map(),exportsById=new Map();
+for(const chunk of window.TURBOPACK){let ids=[];for(const value of chunk.slice(1).flat()){
+  if(typeof value==='number')ids.push(value);
+  else if(typeof value==='function'){for(const id of ids)factories.set(id,value);ids=[];}
+}}
+function load(id){
+  if(exportsById.has(id))return exportsById.get(id);
+  const factory=factories.get(id);if(!factory)throw Error('Модуль '+id+' отсутствует');
+  const target={};exportsById.set(id,target);
+  const module={exports:target};
+  function publish(bindings,key=id){
+    const out=exportsById.get(key)||{};exportsById.set(key,out);
+    for(let i=0;i<bindings.length;){const name=bindings[i++],getter=bindings[i++];if(getter===0)out[name]=bindings[i++];else Object.defineProperty(out,name,{get:getter});}
+  }
+  factory({i:load,s:publish},module,target);
+  if(module.exports!==target)target.default=module.exports;
+  return target;
+}
+const plan=/*PLAN*/;
+const m=load(595248),course=load(880452),t=course.Z;
+/*PILOT*/
+if(m.p!==11||m.A!==60)throw Error('Другая версия физики');
+const scene=load(633734).f($('game'),t,course.h,{nick:'Автопилот',color:'#008769',accent:'#ffcf52',team:null},1);
+const buttons=[...document.querySelectorAll('kbd')];
+let world,rider,section,driver,k,keys,accumulator,last,active,pace=1,ready=false;
+const time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+','+String(Math.round(ms)%1000).padStart(3,'0');
+function reset(){
+  world=m.U(t,1,210);rider=world.scooters[0];section=k=keys=accumulator=0;last=null;active=true;
+  driver=pilot(plan.sections[0],m,t,steer);$('pause').textContent='Пауза';
+}
+function advance(){
+  if(rider.lapMs!==null)return;
+  if(rider.progress>=plan.sections[section].until){const p=plan.sections[++section];driver=pilot(p,m,t,steer,p.continueRhythm?driver.leg:0);k=0;}
+  keys=driver.next(rider,world.step-world.lightsOut,k++);
+  m.D(t,world,[keys]);
+  if(rider.lapMs!==null){active=false;$('pause').textContent='Старт';}
+}
+function draw(){
+  const tick=world.step-world.lightsOut,finish=rider.lapMs!==null;
+  scene.render({scooter:rider,ghost:null,buttons:keys,lapStep:tick,lights:m.e(world),time:world.step/m.A});
+  if(!ready)return;
+  const display=time(rider.lapMs??Math.max(0,Math.round(tick*1000/m.A)));
+  const count=rider.taken.filter(Boolean).length;
+  $('clock').textContent=display;$('kmh').textContent=m.J(rider.speed)+' км/ч';
+  $('state').textContent=rider.inSlowZone?'Зона 10':rider.inJet?'Под струёй':rider.wetTyres>0?'Мокрые шины':rider.climbing?'Подъём':'';
+  $('power').textContent=Math.round(rider.stamina*100)+'%';$('boost').textContent=(rider.charge/m.A).toFixed(2).replace('.',',')+' с';$('cells').textContent=count+' / 14';
+  const match=finish&&rider.lapMs===plan.lap&&count===14&&JSON.stringify(rider.splits)===JSON.stringify(plan.splits);
+  $('status').textContent=finish?'Финиш  '+display+'\n'+(match?'Все отсечки совпали · 14/14 АКБ':'Отличается от расчёта'):!active?'Пауза':tick<0?'Старт через '+Math.ceil(-tick/m.A):'';
+  if(finish||tick<0||tick%15===0)document.title='Автопилот · '+(finish?'Финиш ':tick<0?'На старте ':'Заезд ')+display;
+  const on=[keys&m.y,keys&m.$,keys&m.G,keys&m.F,rider.kickAge<6,rider.turbo];buttons.forEach((b,j)=>b.classList.toggle('on',!!on[j]&&!finish));
+}
+function frame(now){
+  if(!ready&&scene.ready()){ready=true;last=null;}
+  if(ready&&active&&!document.hidden){
+    if(last!=null)accumulator+=Math.min(250,now-last)*pace*m.A/1000;
+    while(accumulator>=1&&active){advance();accumulator--;}
+  }
+  last=now;
+  if(!ready||active||rider.lapMs!==null)draw();
+  if(rider.lapMs===null)requestAnimationFrame(frame);
+}
+function start(slalom){const again=world&&rider.lapMs!==null;reset();if(slalom)while(rider.progress<745&&rider.lapMs===null&&world.step<6000)advance();if(again)requestAnimationFrame(frame);}
+$('again').onclick=()=>start(false);$('slalom').onclick=()=>start(true);
+$('pause').onclick=()=>{if(rider.lapMs!==null){start(false);return}active=!active;last=null;$('pause').textContent=active?'Пауза':'Ехать';draw()};
+$('rate').onclick=()=>{pace=pace===1?.5:pace===.5?.25:1;$('rate').textContent=String(pace).replace('.',',')+'×'};
+document.addEventListener('visibilitychange',()=>last=null);
+start(false);requestAnimationFrame(frame);
+</script></body></html>

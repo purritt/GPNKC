@@ -1,0 +1,19 @@
+# Заезды, измерения, блокировки и локальные настройки
+/local/
+/dist/
+*.lock.tmp
+*.log
+.env
+.env.*
+
+# Кэш установленного клиента и сгенерированный локальный повтор
+/offline/cache/
+/offline/best-lap.html
+
+# Python и macOS
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
