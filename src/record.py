@@ -74,6 +74,22 @@ def finish(values):
         return mode, lap, *sectors
 
 
+def tyre_reading(values):
+    # В таблице и на кнопках тоже есть S/M/H. Только у своей шины сразу за буквой идёт износ.
+    for i, value in enumerate(values):
+        if value == 'Лучшие круги сервера':
+            break
+        if value not in ('S', 'M', 'H') or i + 1 == len(values):
+            continue
+        label = values[i + 1]
+        if label == 'Шины изношены':
+            return value, 100  # HUD скрывает процент начиная со 100%.
+        match = re.fullmatch(r'Износ\s+(\d{1,2})\s*%', label)
+        if match:
+            return value, int(match[1])
+    return '', None
+
+
 def reading(values):
     if 'км/ч' not in values:
         return
@@ -106,7 +122,7 @@ def reading(values):
         climb=int(spent or any(s.startswith('Подъём') for s in values)),
         spent=int(spent),
         slow=int('Медленная зона' in values),
-        wet=int('Мокрые шины' in values),
+        wet=int(any(s == 'Мокрые шины' or s.startswith('Мокрые шины · ') for s in values)),
         fall=int(any(s.startswith('Упал!') for s in values)),
         false_start=int('Фальстарт' in values),
         reaction_ms=reaction,

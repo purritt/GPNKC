@@ -60,28 +60,36 @@ CRESTS = (866.6, 1164.4, 1486.2)
 RELEASE = 1187
 
 
-def lift_needed(x):
-    # На сколько км/ч склон v11 снижает предел газа на ближайшем участке.
-    # Округление намеренное: HUD не даёт точной координаты и направления движения.
+# v18 показывает целую скорость и отбрасывает дробную часть процента износа.
+# Пороги смены цифры на спидометре берём для середины каждого интервала 1%.
+GAS_STEPS = {'S': (18, 50, 85), 'M': (33, 84), 'H': (82,)}
+TURBO_CAP = {'S': 37, 'M': 36, 'H': 35}
+
+
+def lift_needed(x, target=25):
+    # На крутом участке предел без толчков задаёт уклон, а не состав.
     if x < CRESTS[0]:
-        return 7 if x < 695 else 10 if x < 830 else 7
-    if x < CRESTS[1]:
-        return 8 if x < 1100 else 5
-    return 7 if x < SIGN else 6.5
+        base = 15 if 695 <= x < 830 else 18
+    elif x < CRESTS[1]:
+        base = 17 if x < 1100 else 20
+    else:
+        base = 18 if x < SIGN else 18.5
+    return target - base
 
 
-def brake_point(turn, v, wet, coast=0):
+def brake_point(turn, v, wet, coast=0, gas=25):
     # После турбо часть избытка скорости погасится накатом ещё до точки торможения.
     ref = (25, 27, 25)[turn] / 2.25
     decel = (4.84 if wet else 10.752) + 4.608
-    excess = v * v - ref * ref - 2 * 4.608 * coast
+    # Под газом накат не погасит скорость ниже обычного предела шины.
+    excess = max(v * v - 2 * 4.608 * coast, min(v, gas / 2.25) ** 2) - ref * ref
     return TURNS[turn][1] - max(0, excess) / (2 * decel)
 
 
-def boost_room(index, x, v, wet):
+def boost_room(index, x, v, wet, turbo=35):
     # Считаем путь за время реакции и разгона. У знака достаточно успеть набрать 30 км/ч.
     if index in (2, 3, 4):
-        target = 35 / 2.25
+        target = turbo / 2.25
         edge = brake_point(index - 2, target, wet)
     elif index == 13 and x < EXIT:
         target, edge = 30 / 2.25, SIGN
@@ -120,6 +128,28 @@ class Guide:
         self.meters = self.previous_meters = None
         self.regen_at = self.draining_until = 0
         self.lift = self.lift_at = self.uncertain_until = 0
+        self.tyre, self.wear, self.tyre_at = '', None, -1
+        self.target = self.gas_cap = 25
+        self.turbo_cap = 35
+
+    def update_tyres(self, row, t):
+        tyre, wear = row.get('tyre'), row.get('wear')
+        if tyre in GAS_STEPS and wear is not None:
+            self.tyre, self.wear, self.tyre_at = tyre, int(wear), t
+            self.turbo_cap = TURBO_CAP[tyre]
+            self.gas_cap = self.turbo_cap - 10 - bisect_right(GAS_STEPS[tyre], self.wear)
+            # После 100% известен лишь диапазон 20–24. Не дожимаем до недостижимой
+            # скорости и не принимаем обычный газ за включение турбо.
+            self.target = 20 if self.wear >= 100 else self.gas_cap
+        elif self.tyre and t - self.tyre_at > 0.6:
+            self.tyre, self.wear = '', None
+            self.target = self.gas_cap = 25
+            self.turbo_cap = 35
+
+    def tyre_label(self):
+        if not self.tyre:
+            return ''
+        return f'{self.tyre}100+' if self.wear >= 100 else f'{self.tyre}{self.wear}%'
 
     def levels(self, t=None):
         if self.meters:
@@ -187,31 +217,30 @@ class Guide:
         speed = self.v * 2.25
         limit = min(4, kick_budget(legs), max(1, ceil((distance / max(self.v, 1) - LEAD) * 4)))
         n = 0
-        while speed < 25 and n < limit:
+        while speed < self.target and n < limit:
             speed += 2.5 * min(1, (legs - 0.1 * n) / 0.5)
             n += 1
         return n
 
     def enough_lift(self, t, x, edge):
-        if self.v < 25 / 2.25 or t < self.uncertain_until:
+        if self.v < self.target / 2.25 or t < self.uncertain_until:
             return False
         until = min(edge, KICKS[self.next_kick][0]) if self.next_kick < len(KICKS) else edge
         # Не просим ещё E, если измеренных толчков хватает до следующей серии.
         seconds = max(0, t - self.lift_at) + max(0, until - x) / self.v
-        return self.lift >= lift_needed(x) + 3 * seconds
+        return self.lift >= lift_needed(x, self.target) + 3 * seconds
 
     def extra_kicks(self, t, x, legs, edge):
-        # На длинном склоне 25 на спидометре не означает, что 25 удержатся
-        # до следующей серии. Не продолжаем серию впрок у вершины или знака.
-        if edge - x <= 4 or self.v >= 25 / 2.25 and edge in CRESTS[:2] and edge - x <= 24:
+        # Не продолжаем серию впрок у вершины или знака.
+        if edge - x <= 4 or self.v >= self.target / 2.25 and edge in CRESTS[:2] and edge - x <= 24:
             return -1
-        if not self.burst or t < self.uncertain_until or self.v < 25 / 2.25 or x > 1430:
+        if not self.burst or t < self.uncertain_until or self.v < self.target / 2.25 or x > 1430:
             return 0
         if not self.burst[0] <= t < self.burst[-1] + 1:
             return 0
         until = KICKS[self.next_kick][0] if self.next_kick < len(KICKS) else edge
         reserve = min(1.6, max(0, (min(until, edge) - x) / max(self.v, 1)))
-        goal = min(12, lift_needed(x) + 3 * reserve)
+        goal = min(12, lift_needed(x, self.target) + 3 * reserve)
         lift = max(0, self.lift - 3 * max(0, t - self.lift_at))
         if lift >= goal - 0.5:
             return -1
@@ -230,7 +259,7 @@ class Guide:
     def kick_lead(self, p):
         if (
             p >= KICKS[-2][0]
-            and self.v < 25 / 2.25
+            and self.v < self.target / 2.25
             and (self.levels()[0] is not None or self.refill_from is None)
         ):
             return 0.55
@@ -292,6 +321,7 @@ class Guide:
         t, v = int(row['ms']) / 1000, int(row['kmh']) / 2.25
         if t < self.t:
             self.__init__()
+        self.update_tyres(row, t)
         dt = t - self.t
         if not self.t:
             self.synced = t < 2 or row.get('lap_start') == '1'
@@ -348,7 +378,7 @@ class Guide:
             self.refill_from = t
         elif self.refill_from is not None and t - self.refill_from >= 0.95 / 0.25:
             self.refill_from = None
-        # На крутом участке даже турбо не всегда даёт 25. Без толчков обычный
+        # На крутом участке даже с турбо можно не достичь цели. Без толчков обычный
         # газ добавляет максимум 8,64 км/ч за секунду, HUD округляет до целых.
         surged = self.spent and spent and 0 < dt < 0.5 and (v - previous) * 2.25 > 8.64 * dt + 1
         self.spent = spent
@@ -381,10 +411,10 @@ class Guide:
             self.next_turn += 1
             self.turn_at = None
         # Накат с падающей скоростью не считается новым нажатием.
-        accelerating = 0 < dt < 0.6 and v > 25 / 2.25 and v > previous
+        accelerating = 0 < dt < 0.6 and v > self.gas_cap / 2.25 and v > previous
         if 0 < self.next_boost < len(BOOST) and self.x >= BATTERIES[self.next_boost - 1][0] - 1:
             self.boost_at = None
-            # Накат выше 25 после левой АКБ не доказывает, что её заряда не осталось.
+            # Накат после левой АКБ не доказывает, что её заряда не осталось.
             if charge is None and self.next_boost != 12 and accelerating and t >= self.boost_end:
                 self.boost_at = t - dt
                 self.next_boost += 1
@@ -394,7 +424,7 @@ class Guide:
                 and t < self.draining_until
                 and (self.next_boost != 12 or self.x >= 1288)
             ):
-                # Расход виден даже ниже 25 и без ускорения (струя, склон).
+                # Расход виден даже без ускорения (струя, склон).
                 self.boost_end = t + charge
                 self.next_boost += 1
         while self.next_boost < len(BOOST):
@@ -405,7 +435,7 @@ class Guide:
             self.boost_at = t + (p - self.x) / max(v, 1) if p + 5 >= self.x else None
         if self.boost_at is not None and accelerating:
             duration = BOOST[self.next_boost - 1][1]
-            start = max(self.boost_at, t - max(dt, (v - 25 / 2.25) / 6.912))
+            start = max(self.boost_at, t - max(dt, (v - self.gas_cap / 2.25) / 6.912))
             if self.next_boost == 1:
                 start = max(self.boost_at, t - 1)
             self.boost_end = start + duration
@@ -413,11 +443,20 @@ class Guide:
         elif surged and self.boost_at is not None:
             self.boost_at = None
             self.boost_end = t
-        if t < self.boost_end and (v < previous - 0.8 or v <= 25 / 2.25):
+        if t < self.boost_end and (v < previous - 0.8 or v <= self.gas_cap / 2.25):
             self.boost_end = t
-        # Даже при низкой скорости показываем 814 м. Копим только при реальном пропуске.
         if self.next_boost == 9 and 829 <= self.x < BATTERIES[8][0] - 8:
-            self.bank_slalom = (
+            # На провале ещё можно выгодно потратить #8 на Soft и свежих Medium.
+            # Позже 835 м с учётом реакции уже бережём заряд до следующей АКБ.
+            rescue = (
+                not self.bank_slalom
+                and charge is not None
+                and 1.8 < charge <= 2.1
+                and 0 < v <= 20 / 2.25
+                and self.x + LEAD * v < 835
+                and (self.tyre == 'S' and self.wear < 100 or self.tyre == 'M' and self.target == 26)
+            )
+            self.bank_slalom = not rescue and (
                 self.boost_at is not None if charge is None else charge > 1.8 and t >= self.draining_until
             )
         if self.next_boost == 9 and self.x >= 871 and charge is not None:
@@ -428,9 +467,9 @@ class Guide:
         # У вершины ориентир — скорость. Не переносим оставшуюся серию за гребень
         # и не предлагаем её повторно, если разгон уже получился.
         crest = next((edge for edge in CRESTS if 4 < edge - self.x <= 24), None)
-        if crest is None or not 0 < dt < 0.5 or not 0 < v < 25 / 2.25:
+        if crest is None or not 0 < dt < 0.5 or not 0 < v < self.target / 2.25:
             self.push_to_crest = False
-        elif not self.push_to_crest and (v == previous or v < previous and v <= 23 / 2.25):
+        elif not self.push_to_crest and (v == previous or v < previous and v <= (self.target - 2) / 2.25):
             resting = self.refill_from is not None and t < self.refill_from + 3 * PER_KICK
             if self.burst:
                 resting |= t < self.burst[-1] + 0.4
@@ -452,16 +491,16 @@ class Guide:
                 and p - self.x <= 12
                 and 0 < dt < 0.5
                 and 0 < v <= previous
-                and v <= 27 / 2.25
+                and v <= (self.target + 2) / 2.25
                 and legs is not None
                 and legs >= (0.6 if p < CRESTS[0] else 0.35)
                 and t >= max(self.regen_at, self.uncertain_until)
-                and self.lift < lift_needed(self.x) + 1.5
+                and self.lift < lift_needed(self.x, self.target) + 1.5
             )
             # На провале скорости перед самой серией не начинаем отдельный
             # добор: иначе спустя пару толчков счётчик снова станет полным.
             recovering = (
-                0 < v <= 23 / 2.25
+                0 < v <= (self.target - 2) / 2.25
                 and p - self.x <= 0.55 * v
                 and legs is not None
                 and legs >= (0.6 if self.x < CRESTS[0] else 0.5)
@@ -471,7 +510,7 @@ class Guide:
                 if early is None or t < early or not 0 < dt < 0.5:
                     break
                 if p < KICKS[5][0]:
-                    if p - self.x > 13 or v >= previous or v >= 25 / 2.25:
+                    if p - self.x > 13 or v >= previous or v >= self.target / 2.25:
                         break
                 elif p in WET_REST and (p - self.x > 20 or v > 22 / 2.25 or v > previous):
                     break
@@ -480,9 +519,12 @@ class Guide:
                 # На быстром подходе не растягиваем серию за знак или вершину.
                 end = next(edge for edge in (*CRESTS[:2], SIGN, CRESTS[-1]) if edge + 1 > p)
                 start, n = self.kick_plan(t, n)
-                # У выхода из мокрых ворот скорость накатом падает с 35 к 25.
-                # По мгновенной скорости ошибочно обрезался последний такт перед гребнем.
-                pace = min(v, 25 / 2.25) if v < previous and self.x < CRESTS[0] and p == KICKS[6][0] else v
+                # При накате после турбо мгновенная скорость обрезает последний такт перед гребнем.
+                pace = (
+                    min(v, self.gas_cap / 2.25)
+                    if v < previous and self.x < CRESTS[0] and p == KICKS[6][0]
+                    else v
+                )
                 remaining = (end - self.x) / max(pace, 1) - LEAD - (start - t)
                 if start > t and remaining < 0:
                     continue
@@ -530,14 +572,14 @@ class Guide:
         elif 1332 <= x < SIGN:
             hint = 'Перед зоной 10'
         pending = self.boost_at is not None
-        late = pending and not boost_room(self.next_boost - 1, x, self.v, self.wet)
+        late = pending and not boost_room(self.next_boost - 1, x, self.v, self.wet, self.turbo_cap)
         braking = False
         if self.next_turn < len(TURNS):
             coast = max(0, TURNS[self.next_turn][1] - x)
-            braking = x + LEAD * self.v >= brake_point(self.next_turn, self.v, self.wet, coast)
+            braking = x + LEAD * self.v >= brake_point(self.next_turn, self.v, self.wet, coast, self.gas_cap)
         saving = self.bank_slalom and self.next_boost in (8, 9)
-        # Выше 25 заряд может ещё поступать от второй АКБ. Таймер не датчик остатка.
-        tail = 2.3 if self.v > 25 / 2.25 else 0.65
+        # При разгоне заряд может ещё поступать от второй АКБ. Таймер не датчик остатка.
+        tail = 2.3 if self.v > self.gas_cap / 2.25 else 0.65
         carrying = (
             self.boost_end > 0
             and 0 <= t - self.boost_end < tail
@@ -561,11 +603,11 @@ class Guide:
             if carrying or self.boost_end - t < 0.25 or (self.bank_slalom and self.next_boost == 10):
                 action, detail = 'Пока есть заряд', 'Держи пробел'
             else:
-                action, detail = f'Держи ~{self.boost_end - t:.1f} с', 'Скорость выше 25 км/ч'
+                action, detail = f'Держи ~{self.boost_end - t:.1f} с', 'Турбо по плану'
         elif pending and t - self.boost_at < 3 and not braking:
             key, color = 'ПРОБЕЛ', 'gold'
             delay = t - self.boost_at
-            if self.v * 2.25 >= 34:
+            if self.v * 2.25 >= self.turbo_cap - 1:
                 action = 'Держи скорость'
             elif self.next_boost == 13 or (self.next_boost == 14 and x >= EXIT):
                 action = 'Заряд? Жми'
@@ -590,7 +632,7 @@ class Guide:
                 detail = 'Есть заряд? Держи пробел'
         if charge is not None:
             # Измеренная шкала важнее таймера. До следующей точки расхода не
-            # дожигаем свежий подбор, даже если накат всё ещё выше 25.
+            # дожигаем свежий подбор, даже если накат всё ещё выше предела газа.
             index = self.next_boost - 1
             # В тренировке прибавка на шкале опережает расчётную позицию АКБ
             # на 2–5 м. Не принимать новый заряд за хвост предыдущего разгона.
@@ -625,7 +667,7 @@ class Guide:
             ):
                 key, action, detail, color = 'W', 'Турбо активно', f'Осталось {charge:.1f} с', 'gold'
             elif due and not (braking or hold or self.turn_at is not None):
-                if not flowing and not boost_room(index, x, self.v, self.wet):
+                if not flowing and not boost_room(index, x, self.v, self.wet, self.turbo_cap):
                     key, action, color, late = 'W', 'Турбо поздно', 'coral', True
                     hint = 'Копи до выхода' if index == 13 else ''
                 else:
@@ -688,7 +730,7 @@ class Guide:
             chase = False
             if (
                 self.burst
-                and 0 < self.v < 25 / 2.25
+                and 0 < self.v < self.target / 2.25
                 and (BOOST[13][0] <= x < SIGN - 4 or EXIT <= x < CRESTS[-1] - 4)
             ):
                 window = 1.2
@@ -709,7 +751,7 @@ class Guide:
                 # Опоздавшему даём закончить серию. Не переносим долг за
                 # вершину, в зону «10» или в следующую серию.
                 if left and 0.2 <= t - self.burst[-1] < 0.75 and edge - x > 4:
-                    active = self.v < 25 / 2.25 or self.lift < lift_needed(x)
+                    active = self.v < self.target / 2.25 or self.lift < lift_needed(x, self.target)
             if legs is not None:
                 # При заметном запасе не просим отдыхать на провале скорости. Перед
                 # вершиной или длинным ограничением можно израсходовать остаток.
@@ -727,12 +769,12 @@ class Guide:
                 chase = (
                     not active
                     and edge - x > 4
-                    and 0 < self.v < 25 / 2.25
+                    and 0 < self.v < self.target / 2.25
                     and (
                         last_push
                         or missed
                         or legs >= ready
-                        and self.v <= 23 / 2.25
+                        and self.v <= (self.target - 2) / 2.25
                         or x >= EXIT
                         and legs >= 0.25
                     )
@@ -752,17 +794,19 @@ class Guide:
                 detail = 'Отдых · отпусти E'
             elif extra:
                 if key == 'W':
-                    key, action, color = 'W + E', 'Удержи 25', 'mint'
+                    key, action, color = 'W + E', f'Удержи {self.target}', 'mint'
                 beat = (extra, None, extra)
                 detail = f'E ещё ×{extra}'
             elif self.push_to_crest or chase:
                 if key == 'W' and (not upcoming or upcoming - x > self.v or legs is not None):
                     key = 'W + E'
                     if not action.startswith('Турбо через'):
-                        action, color = 'Дожми до 25', 'mint'
-                    detail = 'Есть силы? E 4 раза/с' if self.v < 24 / 2.25 else 'Есть силы? Один E'
+                        action, color = f'Дожми до {self.target}', 'mint'
+                    detail = (
+                        'Есть силы? E 4 раза/с' if self.v < (self.target - 1) / 2.25 else 'Есть силы? Один E'
+                    )
                 else:
-                    detail = 'Есть силы? E до 25 км/ч'
+                    detail = f'Есть силы? E до {self.target} км/ч'
                 if legs is not None:
                     need = self.recovery_kicks(legs, edge - x)
                     beat = (4, None, need)
@@ -779,7 +823,9 @@ class Guide:
                     if saving:
                         hint = 'Копи до АКБ справа →'
                     if action == 'Держи газ' or saving or (legs is not None and action == 'Сохрани заряд'):
-                        action = 'В запас' if legs is not None and self.v >= 25 / 2.25 else 'Толкайся'
+                        action = (
+                            'В запас' if legs is not None and self.v >= self.target / 2.25 else 'Толкайся'
+                        )
             elif self.burst and 1000 <= x < 1030:
                 detail = 'Отпусти E · копи силы' if legs is not None else 'Отпусти E · затем ×4'
             elif (
@@ -787,7 +833,7 @@ class Guide:
                 and self.burst
                 and self.refill_from is None
                 and t - self.burst[-1] < 0.75
-                and 0 < self.v < 25 / 2.25
+                and 0 < self.v < self.target / 2.25
                 and not any(0 <= edge - x < 4 for edge in (*CRESTS, SIGN))
             ):
                 # Это возможность завершить серию, а не дополнительное нажатие по плану.
@@ -813,6 +859,8 @@ class Guide:
             hint = 'Проходы → ← → ←'
         elif 1370 <= x < SIGN and not late:
             hint = 'В зону чуть левее'
+        if self.tyre and not hint:
+            hint = 'Шины изношены' if self.wear >= 100 else f'Газ {self.target} · Т {self.turbo_cap}'
         if key == 'W + E' and color == 'sky':
             color = 'mint'
         elif key == 'ПРОБЕЛ' and beat and beat[2] != 0:
@@ -828,7 +876,7 @@ class Feed:
         self.guide = Guide()
         self.updated = 0
 
-    def refresh(self):
+    def refresh(self, hud=None):
         try:
             folders = (self.folder, self.races) if self.races else (self.folder,)
             path = max(
@@ -843,6 +891,7 @@ class Feed:
                 return
             if path != self.path:
                 self.path, self.offset, self.guide = path, 0, Guide()
+                hud = None
             with path.open('rb') as f:
                 f.seek(self.offset)
                 data = f.read()
@@ -851,7 +900,11 @@ class Feed:
             fields = RACE_FIELDS if path.parent == self.races else FIELDS
             for row in csv.reader(data[:end].decode().splitlines()):
                 if len(row) == len(fields) and row[0].isdigit():
-                    self.guide.feed(dict(zip(fields, row)))
+                    state = dict(zip(fields, row))
+                    # Запись может идти в уже запущенном процессе со старой схемой CSV.
+                    if hud and -0.3 <= int(row[0]) / 1000 - hud[0] <= 0.45:
+                        state.update(tyre=hud[3], wear=hud[4], wet=str(hud[5]))
+                    self.guide.feed(state)
                     self.updated = stamp
             self.offset += end
         except FileNotFoundError:

@@ -3,7 +3,7 @@ import time
 
 import chrome_hud as hud
 from chrome_hud import fn, p
-from record import RACES, race_reading, reading
+from record import RACES, race_reading, reading, tyre_reading
 
 
 cg = C.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
@@ -121,16 +121,19 @@ def sample(app, pid, race=False):
         labels = {}
         values = hud.web_area(window, hud.text(window, 'Document'), labels=labels, race=race)
         row = (race_reading if race else reading)(values or [])
-        frame = hud.frame(window)
-        if not row or not frame or not labels.get('Заряд турбо') or not allowed():
+        if not row:
             return
-        win = game_window(pid, frame)
-        if not win:
-            return
-        stamina = measure(win, frame, labels.get('Силы'), (SAGE, RED))
-        charge = measure(win, frame, labels['Заряд турбо'], (GOLD,))
-        if stamina is not None or charge is not None:
-            return row['ms'] / 1000, stamina, None if charge is None else charge * 4
+        # Шины читаются из текста даже без доступа к пикселям. В обоих режимах
+        # квалификации v18 игра ставит Soft и обнуляет износ на каждом шаге.
+        tyre, wear = tyre_reading(values) if race else ('S', 0)
+        stamina = charge = None
+        if labels.get('Заряд турбо') and allowed():
+            frame = hud.frame(window)
+            win = frame and game_window(pid, frame)
+            if win:
+                stamina = measure(win, frame, labels.get('Силы'), (SAGE, RED))
+                charge = measure(win, frame, labels['Заряд турбо'], (GOLD,))
+        return row['ms'] / 1000, stamina, None if charge is None else charge * 4, tyre, wear, row['wet']
     finally:
         hud.release(window)
 
@@ -145,8 +148,6 @@ class Gauges:
             return last[2]
 
     def run(self, stop):
-        if not allowed():
-            return
         app = pid = None
         reported = False
         try:
@@ -169,7 +170,7 @@ class Gauges:
                     # В серии интервал E бывает всего 0,20 с.
                     if data and (data[1] is not None or data[2]):
                         interval = 0.11
-                    if not reported and data and None not in data[1:]:
+                    if not reported and data and None not in data[1:3]:
                         print('BZ meters: both HUD bars detected', flush=True)
                         reported = True
                 stop.wait(max(0.04, interval - (time.monotonic() - now)))

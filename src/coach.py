@@ -42,7 +42,7 @@ def label(value, x, y, size, color, weight=0.3, center=False):
     text.drawAtPoint_withAttributes_((x, y), style)
 
 
-def card(cue, y=0, levels=(None, None)):
+def card(cue, y=0, levels=(None, None), tyre=''):
     sector, key, action, detail, name, beat, hint = cue
     foreground, background = COLORS[name]
     accent = ink(foreground)
@@ -69,7 +69,12 @@ def card(cue, y=0, levels=(None, None)):
                 box(((x, y + 49), (37, 3)), 1.5, ink('FFF1AF' if gold else '24354B'))
                 if amount > 0:
                     box(((x, y + 49), (max(1, 37 * amount), 3)), 1.5, ink(color))
-    label(hint, 99, y + 50, 11, text)
+    if tyre:
+        box(((96, y + 49), (40, 15)), 5, accent)
+        label(tyre, 116, y + 50, 9.5 if len(tyre) > 4 else 10.5, ink('0B1521'), 0.58, True)
+        label(hint, 140, y + 51, 9 if len(hint) > 18 else 9.5, text)
+    else:
+        label(hint, 99, y + 50, 11, text)
     box(((6, y + 20), (78, 28)), 8, accent)
     label(key, 45, y + (26 if len(key) > 1 else 22), 14 if len(key) > 1 else 20, ink('0B1521'), 0.58, True)
     label(action, 90, y + 25, 16, text, 0.48)
@@ -105,7 +110,7 @@ class Board(A.NSView):
         # AppKit может отрисовать скрытую панель ещё до первой строки телеметрии.
         cue = getattr(self, 'cue', None)
         if cue:
-            card(cue, levels=self.levels)
+            card(cue, levels=self.levels, tyre=self.tyre)
 
 
 def preview(cues, filename, readings=None):
@@ -182,9 +187,10 @@ class Coach(NSObject):
                 flush=True,
             )
             self.ready_at = 0
-        self.feed.guide.meters = self.gauges.current(self.feed.path)
+        hud_sample = self.gauges.current(self.feed.path)
+        self.feed.guide.meters = hud_sample[:3] if hud_sample else None
         if now >= self.poll:
-            self.feed.refresh()
+            self.feed.refresh(hud_sample)
             self.poll = now + (0.075 if self.feed.current() else 0.25)
         self.feed.guide.observe()
         cue = self.feed.current() if self.enabled else None
@@ -213,12 +219,28 @@ class Coach(NSObject):
                                 round(charge, 2) if charge is not None else None,
                             ]
                         )
-                if (cue, levels) != self.last:
+                guide = self.feed.guide
+                tyre = guide.tyre_label()
+                if base == record.RACES and tyre and guide.tyre_at == guide.t:
+                    change = self.feed.path, tyre, guide.wet
+                    if change != self.last_tyre:
+                        self.last_tyre = change
+                        self.tyre_log.writerow(
+                            [
+                                self.feed.path.name.split('.')[0],
+                                round(guide.tyre_at * 1000),
+                                'SMH'.index(guide.tyre),
+                                guide.wear,
+                                int(guide.wet),
+                            ]
+                        )
+                if (cue, levels, tyre) != self.last:
                     view = self.window.contentView()
                     view.levels = levels
+                    view.tyre = tyre
                     view.cue = cue
                     view.setNeedsDisplay_(True)
-                    self.last = cue, levels
+                    self.last = cue, levels, tyre
                 if self.origin != self.position:
                     self.window.setFrameOrigin_(self.origin)
                     self.position = self.origin
@@ -270,6 +292,11 @@ def run(overlay_only=False):
         c.logs[base] = csv.writer(log)
         if not log.tell():
             c.logs[base].writerow(['start_local', 'ms', 'stamina_pct', 'turbo_s'])
+    tyre_file = (record.RACES / 'tyres.csv').open('a', newline='', buffering=1)
+    c.tyre_log = csv.writer(tyre_file)
+    c.last_tyre = None
+    if not tyre_file.tell():
+        c.tyre_log.writerow(['start_local', 'ms', 'compound', 'wear_pct', 'wet'])
     if not overlay_only:
         threading.Thread(target=ghost.follow, args=(c.stop,), daemon=True).start()
     c.feed = Feed(races=record.RACES / 'runs')

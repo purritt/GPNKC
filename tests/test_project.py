@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
 
 from guide import BOOST, KICKS, LAP_MS, TURNS, Feed, Guide
-from record import Recorder
+from record import Recorder, race_reading, tyre_reading
 
 
 def rows(path):
@@ -59,6 +59,46 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(rows(first.with_name(first.name.replace('.partial', '')))[0]['ms'], '154000')
         self.assertEqual(rows(recorder.path)[0]['lap_start'], '1')
         self.assertFalse((self.base / 'laps.csv').exists())
+
+    def test_tyre_panel_not_competitors_or_menu(self):
+        hud = [
+            'Круг 1',
+            '0:20,000',
+            '26',
+            'км/ч',
+            'H',
+            'S',
+            'M',
+            'Износ 42%',
+            'Мокрые шины · 71 м до высыхания',
+        ]
+        self.assertEqual(tyre_reading(hud), ('M', 42))
+        self.assertEqual(race_reading(hud)['wet'], 1)
+        self.assertEqual(tyre_reading(['S', 'Износ 0%']), ('S', 0))
+        self.assertEqual(tyre_reading(['H', 'Шины изношены']), ('H', 100))
+        for values in (
+            ['H', '↑10%'],
+            ['M', 'Шины', 'Износ 6%'],
+            ['S', 'M', 'H'],
+            ['Лучшие круги сервера', 'M', 'Износ 3%'],
+        ):
+            self.assertEqual(tyre_reading(values), ('', None))
+
+    def test_live_profile_uses_matching_clock_and_attempt_only(self):
+        recorder = Recorder(self.base, race=True)
+        feed = Feed(self.base / 'other', recorder.runs)
+        recorder.accept(['0:00,200', '21', 'км/ч'], 1)
+        feed.refresh()
+        recorder.accept(['0:00,400', '23', 'км/ч'], 2)
+        feed.refresh((0.4, None, None, 'M', 0, 1))
+        self.assertEqual((feed.guide.target, feed.guide.wet), (26, True))
+        recorder.accept(['0:01,300', '26', 'км/ч'], 3)
+        feed.refresh((0.4, None, None, 'M', 0, 1))
+        self.assertFalse(feed.guide.tyre)
+        recorder.accept(['0:00,200', '21', 'км/ч'], 4)
+        feed.refresh((0.2, None, None, 'S', 0, 0))
+        self.assertFalse(feed.guide.tyre)
+        recorder.close('Stopped')
 
     def test_feed_ignores_stale_attempt_on_reopen(self):
         recorder = Recorder(self.base)
@@ -157,6 +197,58 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(cue[4], 'mint')
         self.assertIsNone(self.tick(0.2, 0.7, 0, slow='1')[5])
 
+    def test_same_speed_different_tyres_and_pit_change(self):
+        g = self.g
+        g.x, g.climb, g.next_kick, g.next_boost = 1468, True, 18, 14
+        g.v = 25 / 2.25
+        for tyre, wear, speed, target, key in (
+            ('H', 0, 25, 25, 'W'),
+            ('S', 0, 25, 27, 'W + E'),
+            ('S', 30, 25, 26, 'W + E'),
+            ('S', 70, 25, 25, 'W'),
+            ('M', 90, 24, 24, 'W'),
+            ('M', 0, 24, 26, 'W + E'),
+        ):
+            cue = self.tick(0.1, 0.8, speed=speed, tyre=tyre, wear=wear)
+            self.assertEqual((g.target, cue[1]), (target, key))
+            if key == 'W + E':
+                self.assertEqual(cue[2], f'Дожми до {target}')
+                self.assertEqual(cue[5][2], 1)
+
+    def test_tyre_cap_not_mistaken_for_turbo(self):
+        g = self.g
+        g.x, g.next_boost, g.v = 1112, 11, 25 / 2.25
+        for v in (26, 27):
+            self.tick(0.16, None, None, speed=v, climb=False, tyre='S', wear=0)
+            self.assertEqual(g.next_boost, 11)
+        self.tick(0.16, None, None, speed=29, climb=False, tyre='S', wear=0)
+        self.assertEqual(g.next_boost, 12)
+
+    def test_late_boost_before_turn_depends_on_turbo_cap(self):
+        g = self.g
+        g.x, g.next_turn, g.next_boost, g.v = 274, 1, 4, 21 / 2.25
+        for tyre, action in [('H', 'ПРОБЕЛ'), ('S', 'W')]:
+            cue = self.tick(0.1, None, 2, speed=21, climb=False, tyre=tyre, wear=0)
+            self.assertEqual(cue[1], action)
+
+    def test_missed_slalom_turbo_has_a_short_rescue_window(self):
+        for tyre, wear, use in [('S', 70, True), ('M', 10, True), ('M', 70, False), ('H', 0, False)]:
+            self.g = g = Guide()
+            g.t, g.synced, g.climb = 70, True, True
+            g.x, g.v, g.next_boost, g.next_kick, g.next_turn = 829, 18 / 2.25, 9, 6, 3
+            cue = self.tick(0.16, 0.1, 2, speed=18, tyre=tyre, wear=wear)
+            self.assertEqual(cue[1] == 'ПРОБЕЛ', use)
+            self.assertEqual(self.tick(0.7, 0.2, 2, speed=18, tyre=tyre, wear=wear)[2], 'Копи турбо')
+            self.assertNotEqual(self.tick(0.16, 0.2, 0, speed=18, tyre=tyre, wear=wear)[1], 'ПРОБЕЛ')
+
+    def test_worn_tyres_no_unreachable_crest_target(self):
+        g = self.g
+        g.x, g.climb, g.next_kick, g.next_boost = 1470, True, 18, 14
+        g.v = 21 / 2.25
+        cue = self.tick(0.16, 0.9, speed=21, tyre='S', wear=100)
+        self.assertEqual(cue[1], 'W')
+        self.assertIn('100+', g.tyre_label())
+
     def test_recovery_adapts_to_speed_and_stops_at_target(self):
         self.g.x, self.g.climb, self.g.next_kick = 847, True, 6
         self.g.v = 20 / 2.25
@@ -224,6 +316,30 @@ class AdaptiveTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == 'darwin', 'macOS Accessibility')
 class ChromeTests(unittest.TestCase):
+    def test_tyre_text_works_without_pixel_access(self):
+        import bars
+
+        text = [
+            'Круг 3',
+            '0:45,200',
+            '26',
+            'км/ч',
+            'Заряд турбо',
+            'S',
+            'Износ 61%',
+            'Мокрые шины · 55 м до высыхания',
+        ]
+        with (
+            patch.object(bars.hud, 'attr', return_value=42),
+            patch.object(bars.hud, 'text', return_value='Заезды'),
+            patch.object(bars.hud, 'release'),
+            patch.object(bars.hud, 'web_area', return_value=text),
+            patch.object(bars, 'allowed', return_value=False),
+            patch.object(bars, 'measure') as measure,
+        ):
+            self.assertEqual(bars.sample(None, 1, race=True), (45.2, None, None, 'S', 61, 1))
+            measure.assert_not_called()
+
     def test_launch_before_chrome_and_reconnect(self):
         import chrome_hud as hud
 
