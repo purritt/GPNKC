@@ -1,0 +1,293 @@
+<style>
+body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#speed{font-size:20px}#clock{font-size:23px}
+#spiritView{position:fixed;right:16px;top:88px;width:230px;border-radius:16px;padding:5px;background:#fff;box-shadow:0 4px 18px #09363625;pointer-events:none}
+#pace{width:100%;height:auto;aspect-ratio:16/9;border-radius:12px}#spiritView strong{position:absolute;top:10px;left:11px;padding:4px 7px;background:#aa195bcc;border-radius:8px;font-size:11px;color:white}
+#keys{position:static;transform:none;box-shadow:none;padding:5px 0 0;gap:3px;justify-content:center}#keys kbd{font-size:11px;padding:6px 7px;border-radius:6px}#keys kbd.on{background:#bd2766;color:white}#keys #turbo.on{background:#ffcf52;color:#523d02}
+#guide,#split{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px #09363627}
+#split{top:18px;border-radius:12px;padding:10px;background:white;color:#ae245f}#split.ahead{color:#027856}
+@media(max-width:1130px){#split{top:90px;font-size:12px}}
+#guide{bottom:24px;width:312px;border-radius:16px;background:#fffefcf7;padding:10px 14px;border:1px solid white}
+#guide[hidden]{display:none}#guide small{display:flex;justify-content:space-between;font-size:12px}#guide small b{color:#00765c}#action{font-size:20px;color:#00634c;letter-spacing:-.3px;display:block;margin:4px 0}
+#action.turbo{color:#9e5400}#action.stop{color:#c24028}#legs{font-size:14px;color:#42615b}#legs.go{color:#007753;font-weight:800}#legs.beat{background:#bbf6d2;border-radius:4px}
+@media(max-width:940px){#spiritView{top:72px;right:6px;width:174px}#keys kbd{padding:5px 4px;font-size:10px}#split{top:80px;font-size:12px}}
+@media(max-width:780px){#spiritView{top:122px;width:158px}#keys kbd{padding:4px 3px}#guide{bottom:8px;width:275px;padding:7px 10px}#action{font-size:17px}#guide small{font-size:11px}#legs{font-size:13px}#split{top:65px}}
+#actions{bottom:20px}#actions button{font-size:13px;padding:10px}#status{top:26%;line-height:1.55;padding:12px 20px;pointer-events:none}
+#status small{font-size:13px;font-weight:550}#gap{color:#ae245f}#gap.ahead{color:#027856}
+#target{color:#00734e}#target::before{content:'';display:inline-block;width:14px;height:4px;margin:0 5px 3px 0;border-radius:4px;background:#00cf82}#target.fast{color:#c52436}#target.fast::before{background:#ff203b}
+#mini{position:fixed;left:16px;bottom:20px;width:185px;padding:9px 10px 6px;border-radius:20px;background:#ffffffea;border:1px solid white;box-shadow:0 4px 18px #0936361f}
+#mini svg{display:block;width:100%;margin-bottom:3px}#mini:hover{background:white}svg{touch-action:manipulation;cursor:crosshair;user-select:none;display:block}
+#picker{position:fixed;inset:0;display:grid;place-items:center;background:rgba(9,43,44,.53);z-index:2;padding:12px}
+#picker[hidden]{display:none}#picker section{width:min(960px,100%);max-height:100%;overflow:auto;background:#fbfefd;box-shadow:0 14px 90px #082a3070;border:1px solid white;border-radius:24px;padding:22px}
+#picker header,#picker footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}#picker h1{font-size:25px;letter-spacing:-.7px;margin:6px 0}
+#picker small{font-size:12px;font-weight:600}#picker .tag{font-size:12px;letter-spacing:1.3px;color:#027856;text-transform:uppercase}#picker .ref{color:#b32865;white-space:nowrap;letter-spacing:0;font-size:15px}
+#select{display:grid;grid-template-columns:1fr 228px;gap:14px;margin:16px 0}#parts{display:grid;gap:3px}#parts button{display:flex;align-items:center;gap:9px;font-size:13px;text-align:left;padding:4px 8px}#parts b{color:#fff;background:#006c54;width:25px;border-radius:7px;text-align:center;padding:5px 0}#parts span{margin-left:auto;color:#53716c;font-size:11px}#parts button:hover,#parts .chosen{background:#c9e8e0}#parts small{align-self:center;text-align:center}
+#course{width:100%;height:min(58dvh,520px);align-self:center;border-radius:16px;background-color:#edf6f2;background-image:radial-gradient(#d2e3dd 1px,transparent 1px);background-size:16px 16px}
+@media(max-width:730px){#select{display:block;margin:6px 0}#parts{grid-template-columns:1fr 1fr}#parts button{font-size:11px}#parts button span{display:none}}
+#course text{fill:#4d736a;font:600 10.5px -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;text-anchor:middle}
+#preview{font-size:18px;white-space:nowrap}#picker footer small{margin-top:5px}#fromStart{background:#006c54;color:white;margin-left:4px}#fromStart:hover{background:#005742}
+@media(max-width:1100px){#actions{bottom:122px}#mini{width:135px}#stats{gap:9px}}
+@media(max-width:780px){#actions{bottom:100px}#mini{width:90px;left:6px;bottom:64px}#mini small{display:none}#resources{top:68px}#speed,#clock,#preview{font-size:16px}#status{font-size:15px;top:31%}#picker section{padding:12px}#course{margin:8px 0;height:52dvh}#picker h1{font-size:21px}}
+@media(max-height:550px){#course{height:47dvh}#picker section{padding:10px}#picker h1{font-size:18px}#mini{width:90px}#status{font-size:14px;top:33%}}
+</style>
+<div id="split" hidden></div>
+<div id="spiritView"><canvas id="pace" width="320" height="180"></canvas><strong id="otherSpeed">Дух</strong></div>
+<div id="guide" hidden><small><b>BZ · ТЕБЕ</b><span id="hint"></span></small><b id="action"></b><span id="legs"></span></div>
+<button id="mini" title="Клик по трассе — новый старт"><svg viewBox="26 136 522 412" aria-label="Мини-карта"></svg><small>Карта · M</small></button>
+<div id="picker" role="dialog" aria-modal="true" aria-label="Точка старта">
+  <section>
+    <header><div><div class="tag">Тренировка · офлайн</div><h1>Откуда поедем?</h1><small>Цифра или клик по трассе — старт с места духа. Дальше едешь без остановок.</small></div><b class="ref" id="record"></b></header>
+    <div id="select"><svg id="course" viewBox="26 136 522 412" aria-label="Выбери место на траектории духа"></svg><div id="parts"></div></div>
+    <footer><div><div id="preview">Готовим эталон…</div><small>WASD или стрелки · E — толчок · Пробел — турбо</small></div>
+      <div><button id="back">Назад</button><button id="fromStart">Весь круг · 0</button></div></footer>
+  </section>
+</div>
+<script>
+function addRacingLine(three,parent,points){
+  const positions=[],colors=[],indices=[];
+  for(let i=0;i<points.length;i++){
+    const a=points[i-1]||points[i],b=points[i+1]||points[i],p=points[i];
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    for(const offset of [-.145,-.105,.105,.145]){
+      positions.push(p.x-dy/len*offset,p.h+.055,p.y+dx/len*offset);
+      const light=Math.abs(offset)>.11?.06:1;
+      colors.push(light,light,light);
+    }
+    if(i)for(let j=4*(i-1);j<4*i-1;j++)indices.push(j,j+1,j+4,j+1,j+5,j+4);
+  }
+  const geometry=new three.ld();
+  geometry.setAttribute('position',new three.ki(positions,3));
+  geometry.setAttribute('color',new three.ki(colors,3));
+  geometry.setIndex(indices);
+  const material=new three.p$({vertexColors:true,side:2,toneMapped:false,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const ribbon=new three.kE(geometry,material);
+  ribbon.name='practice-line';ribbon.renderOrder=2;parent.add(ribbon);
+  return material;
+}
+function startPractice(){
+  const pink='#cd2468',green='#007960';
+  const codes={KeyW:m.$,ArrowUp:m.$,KeyS:m.G,ArrowDown:m.G,KeyA:m.y,ArrowLeft:m.y,KeyD:m.F,ArrowRight:m.F,KeyE:m.o,Space:m.N};
+  const pressed=new Set();
+  const log=[],line=[],ref=m.B(t,plan.inputs,plan.lightsOut);
+  for(let i=0;i<plan.inputs.length;i+=2){
+    const mask=plan.inputs[i];
+    for(let n=0;n<plan.inputs[i+1];n++){
+      const tick=ref.world.step-plan.lightsOut;
+      if(tick>=plan.reaction){
+        const {x,y,h,progress,speed}=ref.world.scooters[0];
+        line[tick]={x,y,h,progress,speed};log[tick]=mask;
+      }
+      m.z(t,ref,tick+1);
+      if(line[tick]){
+        line[tick].kick=ref.world.scooters[0].kickAge===0;
+        line[tick].turbo=ref.world.scooters[0].turbo;
+      }
+    }
+  }
+  const coach=practiceGuide(m,t,line,log);
+  const first=plan.reaction,last=line.length-1;
+  if(ref.world.scooters[0].lapMs!==plan.lap)throw Error('Эталон не совпал');
+  const names=['Весь круг','Старт','Шпильки','Разгон','Подъём 1','Змейка 1','Змейка 2','Подъём 2','Мост и АКБ','Подъём и «10»','Финал'];
+  const starts=[0,205,425,645,762,876,978,1175,1275,1490].map(x=>line.findIndex(p=>p&&p.progress>=x));
+  let world,rider,ghost,spirit,origin=first,part=0,startMs,finishMs,goalMs,oneAt=-Infinity;
+  let nextMark,previousMs,previousRef,splitUntil;
+  let mode='waiting',pace=1,previous=null,bank=0,tap=0,dirty=true,ready=false;
+  const picker=$('picker'),courseMap=$('course'),mini=$('mini').querySelector('svg');
+  document.title='Тренировка · дух '+time(plan.lap);
+  $('record').textContent='Дух · '+time(plan.lap);
+  $('stats').innerHTML='<div><small id="from"></small><span id="clock"></span></div><div><b id="speed"></b><small id="state"></small></div><div><small>На линии</small><b id="target"></b></div><div><small id="deltaLabel">До духа</small><b id="gap"></b></div>';
+  $('spiritView').append($('keys'));
+  $('again').textContent='Заново · R';$('slalom').textContent='Карта · M';
+  const look={nick:'Дух',color:pink,accent:'#ffd550',team:null};
+  // Только у тренировочного духа: в обычной сцене модель полностью исчезает ближе 0,8 м.
+  const models=load(994665),make=models.f;
+  let ghostObject;
+  try{
+    models.f=look=>{
+      const model=make(look),fade=model.setFade;
+      ghostObject=model.object;
+      model.setFade=opacity=>fade(.55+.45*opacity);
+      model.object.traverse(mesh=>{
+        if(!mesh.isMesh)return;
+        for(const mat of [mesh.material].flat())mat.depthTest=false;
+      });
+      return model;
+    };
+    scene.setGhost(look);
+  }finally{models.f=make}
+  const ribbon=addRacingLine(load(988177),ghostObject.parent,line.slice(first));
+  // Когда дух вне поля зрения, он остаётся в своей камере. Второй вид не двигает физику.
+  const chase=load(633734).f($('pace'),t,course.h,look,0);
+  chase.setEffects(false);chase.setSharpness(.5);
+  let lastView=-1;
+  const meters=x=>Math.round(x)+' м';
+  const ms=tick=>Math.round(1000*tick/m.A);
+  function place(el,point){el.setAttribute('cx',point.x);el.setAttribute('cy',point.y)}
+  function preview(i){
+    const p=line[i];place($('pin'),p);
+    $('preview').textContent=meters(p.progress)+' · '+time(ms(i))+' · '+m.J(p.speed)+' км/ч';
+  }
+  // Карта следует фактической линии, а не оси дороги: в шпильках progress может перескочить на соседнюю ветку.
+  const route=line.slice(first).filter((_,i)=>i%3===0).map(p=>p.x.toFixed(2)+','+p.y.toFixed(2)).join(' ');
+  for(const svg of [courseMap,mini]){
+    const big=svg===courseMap;
+    svg.innerHTML=`<polyline points="${route}" fill="none" stroke="${big?green:'#688780'}" stroke-width="${big?5:10}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(big){
+      for(const [x,y,text] of [[288,334,'Старт'],[465,392,'Шпильки'],[334,256,'1-й подъём'],[166,199,'Змейки'],[121,257,'2-й подъём'],[121,442,'3-й подъём'],[133,488,'Зона 10'],[252,472,'Финиш']]){
+        svg.insertAdjacentHTML('beforeend',`<text x="${x}" y="${y}">${text}</text>`);
+      }
+      for(let i=first+120;i<last-15;i+=430){
+        const a=line[i],b=line[i+12],angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+        svg.insertAdjacentHTML('beforeend',`<path d="M-3 -3L1 0L-3 3" fill="none" stroke="white" stroke-width="1.5" transform="translate(${a.x} ${a.y}) rotate(${angle})"/>`);
+      }
+      svg.insertAdjacentHTML('beforeend',`<circle id="pin" r="7" fill="${pink}" stroke="white" stroke-width="2"/>`);
+    }else{
+      svg.insertAdjacentHTML('beforeend',`<circle id="other" r="19" fill="${pink}"/><circle id="me" r="13" fill="${green}" stroke="white" stroke-width="5"/>`);
+    }
+    function nearest(event){
+      const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      let best=Infinity,index=first;
+      for(let i=first;i<=last;i++){
+        const d=(p.x-line[i].x)**2+(p.y-line[i].y)**2;
+        if(d<best){best=d;index=i}
+      }
+      return index;
+    }
+    if(big){svg.onpointermove=e=>preview(nearest(e));svg.onpointerleave=()=>preview(origin)}
+    svg.onclick=e=>{e.stopPropagation();reset(nearest(e));};
+  }
+  starts.forEach((frame,i)=>{
+    const n=i+1,p=line[frame],button=document.createElement('button');
+    button.innerHTML=`<b>${n}</b>${names[n]}<span>${meters(p.progress)}</span>`;
+    button.onpointerenter=()=>preview(frame);button.onpointerleave=()=>preview(origin);
+    button.onclick=()=>jump(n);$('parts').append(button);
+    courseMap.insertAdjacentHTML('beforeend',`<g transform="translate(${p.x} ${p.y})" style="cursor:pointer"><circle r="9.5" fill="${green}" stroke="white" stroke-width="1.5"/><text y="3.5" style="fill:white;font-weight:800">${n}</text></g>`);
+    const marker=courseMap.lastElementChild;
+    marker.onclick=e=>{e.stopPropagation();jump(n)};
+    marker.onpointermove=e=>{e.stopPropagation();preview(frame)};
+  });
+  $('pin').setAttribute('fill','none');$('pin').setAttribute('r',12);$('pin').setAttribute('stroke',pink);$('pin').style.pointerEvents='none';
+  $('parts').insertAdjacentHTML('beforeend','<small>10 — нажми 1, 0 или Shift + 0</small>');
+  function jump(n){reset(starts[n-1]??first,n)}
+  function freeze(next){
+    mode=next;pressed.clear();tap=0;previous=null;bank=0;dirty=true;
+    $('pause').textContent=mode==='running'?'Пауза · P':mode==='finished'?'Повтор':'Ехать · P';
+  }
+  function reset(index,n=0){
+    part=n;origin=index;finishMs=null;oneAt=-Infinity;
+    // На линии в итог круга входят и 100 мс реакции эталона до первого нажатия.
+    startMs=index===first?0:ms(index);
+    goalMs=plan.lap-startMs;
+    nextMark=starts.filter(k=>k<=index).length;
+    previousMs=previousRef=startMs;splitUntil=0;
+    for(const [i,button] of [...$('parts').querySelectorAll('button')].entries())button.classList.toggle('chosen',part===i+1);
+    ghost=m.B(t,plan.inputs,plan.lightsOut);m.z(t,ghost,index);
+    // Включая инерцию руля, мокрые шины, уже взятые АКБ и фазу полива. После старта миры независимы.
+    world=structuredClone(ghost.world);rider=world.scooters[0];spirit=ghost.world.scooters[0];
+    coach.reset(index);
+    picker.hidden=true;freeze('waiting');preview(index);
+    $('from').textContent=(part?part+' · '+names[part]:'Ты · с '+meters(rider.progress));
+  }
+  function showMap(){
+    if(mode==='running')freeze('paused');
+    picker.hidden=!picker.hidden;preview(origin);dirty=true;
+  }
+  function pause(){
+    if(mode==='finished')reset(origin,part);
+    else freeze(mode==='running'?'paused':'running');
+  }
+  $('mini').onclick=$('slalom').onclick=$('back').onclick=showMap;
+  $('fromStart').onclick=()=>jump(0);$('again').onclick=()=>reset(origin,part);$('pause').onclick=pause;
+  $('rate').onclick=()=>{pace=pace===1?.5:pace===.5?.25:1;$('rate').textContent=String(pace).replace('.',',')+'×'};
+  window.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    const code=e.code,num=code.match(/^(?:Digit|Numpad)(\d)$/);
+    if(num){
+      e.preventDefault();if(e.repeat)return;
+      const digit=Number(num[1]),now=performance.now();
+      jump(!digit&&(e.shiftKey||now-oneAt<800)?10:digit);
+      if(digit===1)oneAt=now;
+      return;
+    }
+    oneAt=-Infinity;
+    if(code==='KeyM'||code==='Escape'){if(!e.repeat)showMap();return}
+    if(!picker.hidden)return;
+    if(code==='KeyR'){if(!e.repeat)reset(origin,part);return}
+    if(code==='KeyP'){if(!e.repeat)pause();return}
+    if(!codes[code])return;
+    e.preventDefault();
+    if(e.repeat||mode==='finished'||!ready)return;
+    if(mode!=='running')freeze('running');
+    pressed.add(code);tap|=codes[code];
+  });
+  window.addEventListener('keyup',e=>pressed.delete(e.code));
+  function suspend(){if(mode==='running')freeze('paused')}
+  window.addEventListener('blur',suspend);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();dirty=true});
+  window.addEventListener('resize',()=>{dirty=true});
+  function held(){let mask=tap;for(const code of pressed)mask|=codes[code];return mask}
+  function difference(delta){return (delta>0?'+':'')+(delta/1000).toFixed(3).replace('.',',')+' с'}
+  function advance(){
+    const x=rider.progress;
+    m.D(t,world,[held()]);tap=0;coach.step(rider);
+    const tick=world.step-world.lightsOut;
+    if(spirit.lapMs===null)m.z(t,ghost,tick);
+    const mark=starts[nextMark];
+    if(mark&&rider.progress>=line[mark].progress){
+      const at=ms(tick-1+(line[mark].progress-x)/(rider.progress-x));
+      const delta=(at-previousMs)-(ms(mark)-previousRef);
+      $('split').textContent=names[nextMark]+' · '+time(at-previousMs)+' · '+difference(delta);
+      $('split').classList.toggle('ahead',delta<=0);
+      previousMs=at;previousRef=ms(mark);splitUntil=tick+2*m.A;nextMark++;
+    }
+    if(rider.lapMs!==null){finishMs=rider.lapMs-startMs;freeze('finished')}
+  }
+  function draw(){
+    const tick=world.step-world.lightsOut,done=mode==='finished';
+    const where=coach.target(rider);
+    ribbon.color.setHex(where.fast?0xff203b:0x00ff9a);
+    $('target').textContent=where.kmh.toFixed(1).replace('.',',')+' км/ч';
+    $('target').classList.toggle('fast',where.fast);
+    const stamp={lapStep:tick,lights:m.e(world),time:world.step/m.A};
+    scene.render({...stamp,scooter:rider,ghost:spirit,buttons:held()});
+    if(!ready||mode!=='running'||Math.abs(tick-lastView)>=3){
+      chase.render({...stamp,scooter:spirit,ghost:null,buttons:log[tick]||0});lastView=tick;
+    }
+    $('otherSpeed').textContent='Дух · '+m.J(spirit.speed)+' км/ч';
+    if(!ready)return;
+    const elapsed=finishMs??(tick===origin?0:ms(tick)-startMs);
+    $('clock').textContent=time(elapsed);$('speed').textContent=m.J(rider.speed)+' км/ч';
+    $('state').textContent=rider.down?'Падение':rider.inSlowZone?'Зона 10':rider.inJet?'Под струёй':rider.wetTyres>0?'Мокрые шины':rider.climbing?'Подъём':meters(rider.progress);
+    $('power').textContent=Math.round(rider.stamina*100)+'%';$('boost').textContent=(rider.charge/m.A).toFixed(2).replace('.',',')+' с';
+    $('cells').textContent=rider.taken.filter(Boolean).length+' / 14';
+    const d=spirit.progress-rider.progress,delta=elapsed-goalMs;
+    $('deltaLabel').textContent=done?'К эталону':Math.abs(d)<.15?'Дух рядом':d>0?'Дух впереди':'Ты впереди';
+    $('gap').textContent=done?difference(delta):Math.abs(d).toFixed(1).replace('.',',')+' м';
+    $('split').hidden=done||tick>=splitUntil;
+    if(tick>origin&&!done)$('from').textContent=nextMark+' · '+names[nextMark];
+    $('gap').classList.toggle('ahead',done?delta<=0:d<=0);
+    place($('me'),rider);place($('other'),spirit);
+    $('guide').hidden=done;
+    if(!done){
+      const c=coach.cue(rider,where);
+      $('hint').textContent=c.hint;$('action').textContent=c.action;$('action').className=c.color||'';
+      $('legs').textContent=c.detail;$('legs').classList.toggle('go',!!c.go);$('legs').classList.toggle('beat',!!c.beat);
+    }
+    const keys=log[tick]||0,on=[keys&m.y,keys&m.$,keys&m.G,keys&m.F,line[tick]?.kick||spirit.kickAge<6,line[tick]?.turbo];
+    buttons.forEach((b,j)=>b.classList.toggle('on',!!on[j]&&!done));
+    $('status').innerHTML=done?'Финиш · '+time(elapsed)+'<small>Дух: '+time(goalMs)+' · R — повторить · M — карта</small>':
+      mode==='waiting'?(part?part+' · '+names[part]+' · '+time((ms(starts[part])||plan.lap)-startMs):'На позиции духа · '+meters(line[origin].progress))+'<small>W — поехать · R — заново · 0–10 — участок</small>':
+      mode==='paused'?'Пауза<small>W — поехать · R — заново · M — карта</small>':'';
+  }
+  function frame(now){
+    if(!ready&&scene.ready()&&chase.ready()){ready=true;dirty=true}
+    if(mode==='running'&&ready&&!document.hidden){
+      if(previous!==null)bank+=Math.min(250,now-previous)*pace*m.A/1000;
+      previous=now;
+      while(bank>=1&&mode==='running'){bank--;advance();dirty=true}
+    }
+    if(!ready||dirty){draw();dirty=false}
+    requestAnimationFrame(frame);
+  }
+  reset(first);showMap();requestAnimationFrame(frame);
+}
+</script>

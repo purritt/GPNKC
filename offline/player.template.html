@@ -10,11 +10,12 @@
 <div id="status" class="box">Загружаю трассу…</div>
 <div class="box" id="keys"><kbd>A</kbd><kbd>W</kbd><kbd id="brake">S</kbd><kbd>D</kbd><kbd>E</kbd><kbd id="turbo">Пробел</kbd></div>
 <div class="box" id="actions"><button id="again">Заново</button><button id="pause">Пауза</button><button id="rate">1×</button><button id="slalom">Змейка</button></div>
+<!--PRACTICE-->
 <!--CLIENT-->
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-function failed(e){$('status').textContent='Не удалось запустить: '+(e?.message||e);document.title='Автопилот · ошибка'}
+function failed(e){$('picker')?.remove();$('status').textContent='Не удалось запустить: '+(e?.message||e);document.title='Ошибка запуска'}
 window.addEventListener('error',e=>failed(e.error||e.message));window.addEventListener('unhandledrejection',e=>failed(e.reason));
 // Подключаем только локальные модули сцены, трассы и физики, не запускаем приложение с учётной записью.
 const factories=new Map(),exportsById=new Map();
@@ -39,10 +40,13 @@ const plan=/*PLAN*/;
 const m=load(595248),course=load(880452),t=course.Z;
 /*PILOT*/
 if(m.p!==11||m.A!==60)throw Error('Другая версия физики');
-const scene=load(633734).f($('game'),t,course.h,{nick:'Автопилот',color:'#008769',accent:'#ffcf52',team:null},1);
-const buttons=[...document.querySelectorAll('kbd')];
-let world,rider,section,driver,k,keys,accumulator,last,active,pace=1,ready=false;
+const scene=load(633734).f($('game'),t,course.h,{nick:plan.inputs?'Ты':'Автопилот',color:'#008769',accent:'#ffcf52',team:null},1);
+const buttons=[...document.querySelectorAll('#keys kbd')];
 const time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+','+String(Math.round(ms)%1000).padStart(3,'0');
+if(plan.inputs){
+  startPractice();
+}else{
+let world,rider,section,driver,k,keys,accumulator,last,active,pace=1,ready=false;
 function reset(){
   world=m.U(t,1,210);rider=world.scooters[0];section=k=keys=accumulator=0;last=null;active=true;
   driver=pilot(plan.sections[0],m,t,steer);$('pause').textContent='Пауза';
@@ -84,4 +88,5 @@ $('pause').onclick=()=>{if(rider.lapMs!==null){start(false);return}active=!activ
 $('rate').onclick=()=>{pace=pace===1?.5:pace===.5?.25:1;$('rate').textContent=String(pace).replace('.',',')+'×'};
 document.addEventListener('visibilitychange',()=>last=null);
 start(false);requestAnimationFrame(frame);
+}
 </script></body></html>

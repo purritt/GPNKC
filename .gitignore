@@ -9,6 +9,7 @@
 # Кэш установленного клиента и сгенерированный локальный повтор
 /offline/cache/
 /offline/best-lap.html
+/offline/practice.html
 
 # Python и macOS
 .venv/
