@@ -153,6 +153,7 @@ class Gauges:
             while not stop.is_set():
                 now = time.monotonic()
                 target = self.target
+                interval = 0.18
                 if not target:
                     self.last = None
                 else:
@@ -165,10 +166,13 @@ class Gauges:
                         hud.set_timeout(app, 0.12)
                     data = sample(app, pid, path.parent.parent == RACES)
                     self.last = (path, now, data) if data and self.target == target else None
+                    # В серии интервал E бывает всего 0,20 с.
+                    if data and (data[1] is not None or data[2]):
+                        interval = 0.11
                     if not reported and data and None not in data[1:]:
                         print('BZ meters: both HUD bars detected', flush=True)
                         reported = True
-                stop.wait(max(0.04, 0.18 - (time.monotonic() - now)))
+                stop.wait(max(0.04, interval - (time.monotonic() - now)))
         finally:
             if app:
                 hud.release(app)

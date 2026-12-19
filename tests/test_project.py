@@ -89,6 +89,126 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(guide.levels(4), (None, None))
 
 
+class AdaptiveTests(unittest.TestCase):
+    def setUp(self):
+        self.g = Guide()
+        self.g.t, self.g.synced = 50, True
+        self.g.next_turn = 3
+        self.g.next_boost = 7
+        self.g.x = 664
+
+    def tick(self, dt, legs, charge=0, speed=20, climb=True, **fields):
+        g = self.g
+        ms = round(1000 * (g.t + dt))
+        g.meters = (ms / 1000, legs, charge)
+        row = dict(
+            ms=ms,
+            kmh=speed,
+            climb=str(int(climb)),
+            slow='0',
+            fall='0',
+            wet='0',
+            spent='0',
+            sector_done='',
+            own_delta_ms='',
+        )
+        g.feed({**row, **fields})
+        return g.cue()
+
+    def test_only_measured_kicks_advance_the_counter(self):
+        self.assertEqual(self.tick(0.16, 1)[5][2], 5)
+        self.assertEqual(self.tick(0.3, 1)[5][2], 5)
+        self.assertEqual(self.tick(0.2, 0.9)[5][2], 4)
+        self.g.observe()
+        self.assertEqual(self.g.cue(0.1)[5][2], 4)
+        self.assertEqual(self.tick(0.4, 0.7)[5][2], 2)
+        self.assertEqual(self.tick(0.2, 0.6)[5][2], 1)
+        self.assertIsNone(self.tick(0.2, 0.5)[5])
+
+    def test_meter_between_hud_updates_and_no_synthetic_drops(self):
+        self.tick(0.16, 1)
+        self.g.meters = (50.29, 0.9, 0)
+        self.g.observe()
+        self.assertEqual(self.g.cue()[5][2], 4)
+        self.assertEqual(self.tick(0.2, 0.9)[5][2], 4)
+        self.assertIsNone(self.tick(0.2, None)[5][2])
+        self.assertIsNone(self.tick(0.2, 0.5)[5][2])
+        self.assertIsNone(self.tick(0.16, 0)[5])
+
+    def test_turbo_and_kick_are_independent(self):
+        self.g.x, self.g.climb = 724, True
+        self.g.next_kick = 2
+        self.assertEqual(self.tick(0.2, 1, 2, speed=17)[5][2], 4)
+        cue = self.tick(0.2, 0.9, 1.8, speed=16)
+        self.assertEqual(cue[1:3], ('ПРОБЕЛ', 'Держи · 1,8 с'))
+        self.assertEqual(cue[5][2], 3)
+        self.assertNotEqual(self.tick(0.2, 0.8, 0, speed=17)[1], 'ПРОБЕЛ')
+        self.assertIsNone(self.tick(0.2, 0.7, 0, slow='1')[5])
+
+    def test_recovery_adapts_to_speed_and_stops_at_target(self):
+        self.g.x, self.g.climb, self.g.next_kick = 847, True, 6
+        self.g.v = 20 / 2.25
+        self.assertEqual(self.tick(0.16, 0.9, speed=20)[5][2], 2)
+        self.assertEqual(self.tick(0.16, 0.8, speed=24)[5][2], 1)
+        self.assertIsNone(self.tick(0.16, 0.7, speed=25)[5])
+
+    def test_stop_when_measured_lift_will_cover_the_crest(self):
+        self.g.x, self.g.climb, self.g.next_kick = 1461, True, 17
+        self.g.v = 25 / 2.25
+        self.tick(0.16, 1, speed=25)
+        self.g.lift = 13
+        self.assertIsNone(self.g.cue()[5])
+        self.assertIn('отпусти E', self.g.cue()[3])
+
+    def test_new_single_pickup_at_869_is_not_a_banked_double(self):
+        self.g.x, self.g.next_boost = 868, 9
+        self.tick(0.16, None, 2, speed=25, climb=False)
+        cue = self.tick(0.32, None, 2, speed=25, climb=False)
+        self.assertFalse(self.g.bank_slalom)
+        self.assertNotEqual(cue[1], 'ПРОБЕЛ')
+
+    def test_early_turbo_without_acceleration_and_protected_pickup(self):
+        self.g.x, self.g.next_boost = 250, 3
+        self.tick(0.16, None, 2, speed=15, climb=False)
+        cue = self.tick(0.16, None, 1.84, speed=15, climb=False)
+        self.assertTrue(cue[2].startswith('Держи'))
+        self.g.x, self.g.next_boost = 1207, 12
+        cue = self.tick(0.16, None, 1.68, speed=34, climb=False)
+        self.assertEqual(cue[1:3], ('W', 'Отпусти пробел'))
+        self.assertEqual(self.g.next_boost, 12)
+
+    def test_waiting_on_grid_does_not_break_position_but_moving_gap_does(self):
+        self.g = Guide()
+        self.tick(3.433, None, 3, speed=0, climb=False, lap_start='1')
+        waiting = self.tick(16, None, 3, speed=0, climb=False, lap_start='0')
+        self.assertTrue(self.g.synced)
+        self.assertEqual(waiting[2], 'Жди старта')
+        start = self.tick(0.15, None, 3, speed=8, climb=False, lap_start='0')
+        self.assertEqual(start[1], 'ПРОБЕЛ')
+        self.assertLess(self.g.x, 1)
+        self.tick(2, None, 3, speed=8, climb=False, lap_start='0')
+        self.assertFalse(self.g.synced)
+
+    def test_stamina_does_not_count_down_on_regen_or_after_restart(self):
+        self.tick(0.16, 0.7)
+        self.assertEqual(self.tick(0.2, 0.705)[5][2], 5)
+        self.assertEqual(self.tick(0.2, 0.75)[5][2], 5)
+        self.assertEqual(self.tick(0.2, 0.65)[5][2], 4)
+        self.tick(0.2 - self.g.t, None, 3, speed=0, climb=False, lap_start='1')
+        self.assertIsNone(self.g.burst)
+        self.assertIsNone(self.g.kicks_left)
+        self.assertIsNone(self.g.last_drop)
+
+    def test_turbo_drain_stops_without_new_press_until_due(self):
+        self.g.x, self.g.next_boost = 439, 5
+        self.tick(0.16, None, 2, speed=25, climb=False)
+        active = self.tick(0.16, None, 1.8, speed=25, climb=False)
+        self.assertEqual(active[2], 'Турбо активно')
+        stable = self.tick(0.16, None, 1.8, speed=25, climb=False)
+        self.assertNotEqual(stable[1], 'ПРОБЕЛ')
+        self.assertNotEqual(stable[2], 'Турбо активно')
+
+
 @unittest.skipUnless(sys.platform == 'darwin', 'macOS Accessibility')
 class ChromeTests(unittest.TestCase):
     def test_launch_before_chrome_and_reconnect(self):

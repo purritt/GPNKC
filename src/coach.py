@@ -50,32 +50,49 @@ def card(cue, y=0, levels=(None, None)):
         label(
             energy,
             10,
-            y + 50,
+            y + 52,
             10.5,
             ink('CDD9E5' if legs is None else 'FF866E' if legs < 0.26 else '64F5BC'),
             0.55,
         )
-        label(turbo, 55, y + 50, 11, ink('FFD257' if charge else 'CDD9E5'), 0.55)
+        label(turbo, 55, y + 52, 11, ink('FFD257' if charge else 'CDD9E5'), 0.55)
+        for x, amount, color in (
+            (11, legs, 'FF866E' if legs is not None and legs < 0.26 else '64F5BC'),
+            (55, charge / 4 if charge is not None else None, 'FFD257'),
+        ):
+            if amount is not None:
+                box(((x, y + 49), (37, 3)), 1.5, ink('38495A'))
+                if amount > 0:
+                    box(((x, y + 49), (max(1, 37 * amount), 3)), 1.5, ink(color))
     label(hint, 99, y + 50, 11, accent)
-    box(((11, y + 22), (65, 26)), 8, accent)
+    box(((11, y + 22), (65, 25)), 8, accent)
     label(key, 43.5, y + (28 if len(key) > 1 else 24), 11 if len(key) > 1 else 18, ink('0B1521'), 0.58, True)
     label(action, 84, y + 25, 16, ink('FAFBFF'), 0.48)
-    # E остаётся на месте между сериями. Полоски — метроном, не счётчик нажатий.
-    legs = 'E' in detail or 'толч' in detail or detail.startswith('Отдых до выхода')
-    if legs:
-        active = beat or detail.startswith(
-            ('Пропустил?', 'Есть силы?', 'Если есть силы', 'E до 25', 'Ещё один толчок', 'E ещё ×')
-        )
-        tint = 'FF866E' if detail.startswith('Сил нет') else '64F5BC' if active else 'B3C4D7'
+    # Верхние полосы — запас. Нижняя — решение: сколько E ещё нужно сейчас.
+    show_kick = 'E' in detail
+    tint = 'CDD9E5'
+    if show_kick:
+        if detail.startswith(('Сил нет', 'Отпусти E · копи силы')):
+            tint = 'FF866E'
+        elif beat:
+            tint = '64F5BC' if beat[2] is not None else '83C9FF'
+        elif key == 'W + E' or detail.startswith(('Есть силы?', 'Пропустил?')):
+            tint = '83C9FF'
         box(((12, y + 3), (21, 16)), 5, ink(tint))
         label('E', 22.5, y + 3, 12, ink('0B1521'), 0.58, True)
         detail = ' '.join(detail.replace('E', '').split())
-    label(detail, 40 if legs else 12, y + 3, 13, ink(tint if legs else 'CDD9E5'), 0.44)
+    label(detail, 40 if show_kick else 12, y + 3, 14 if beat else 13, ink(tint), 0.5)
+    if show_kick and not beat:
+        for i in range(4):
+            box(((201 + 12 * i, y + 7), (9, 8)), 3, ink(tint, 0.35))
     if beat:
-        n, current = beat
+        n, current, left = beat
+        width = 126 / n
         for i in range(n):
-            width = 126 / n
-            box(((121 + i * width, y + 7), (width - 4, 8)), 3, ink('FFFFFF' if i == current else '38495A'))
+            filled = i < left if left is not None else i == current
+            box(((121 + i * width, y + 6), (width - 4, 10)), 3, ink(tint if filled else '38495A'))
+        if current is not None and left is not None:
+            box(((121 + current * width, y + 2), (width - 4, 2)), 1, ink('FFFFFF'))
 
 
 class Board(A.NSView):
@@ -164,6 +181,7 @@ class Coach(NSObject):
         if now >= self.poll:
             self.feed.refresh()
             self.poll = now + (0.075 if self.feed.current() else 0.25)
+        self.feed.guide.observe()
         cue = self.feed.current() if self.enabled else None
         front = A.NSWorkspace.sharedWorkspace().frontmostApplication() if cue else None
         if front and front.bundleIdentifier() == 'com.google.Chrome':
@@ -212,7 +230,7 @@ class Coach(NSObject):
         A.NSApplication.sharedApplication().terminate_(None)
 
 
-def run():
+def run(overlay_only=False):
     ROOT.mkdir(parents=True, exist_ok=True)
     lock = (ROOT / 'coach.lock').open('a')
     try:
@@ -237,6 +255,8 @@ def run():
             except BlockingIOError:
                 mode = 'existing'
             else:
+                if overlay_only:
+                    raise RuntimeError(f'Нет активной записи в {base}')
                 fcntl.flock(recorder, fcntl.LOCK_UN)
                 mode = 'integrated'
                 threading.Thread(target=record.main, args=(c.stop, race), daemon=True).start()
@@ -245,7 +265,8 @@ def run():
         c.logs[base] = csv.writer(log)
         if not log.tell():
             c.logs[base].writerow(['start_local', 'ms', 'stamina_pct', 'turbo_s'])
-    threading.Thread(target=ghost.follow, args=(c.stop,), daemon=True).start()
+    if not overlay_only:
+        threading.Thread(target=ghost.follow, args=(c.stop,), daemon=True).start()
     c.feed = Feed(races=record.RACES / 'runs')
     c.gauges = Gauges()
     threading.Thread(target=c.gauges.run, args=(c.stop,), daemon=True).start()
