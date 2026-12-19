@@ -14,7 +14,7 @@ from bars import Gauges
 
 
 W, H = 256, 68
-COLORS = {'mint': '54E8B1', 'gold': 'FFD257', 'coral': 'FF866E', 'sky': '83C9FF'}
+COLORS = {'mint': '54E8B1', 'gold': 'FFD257', 'coral': 'FF866E', 'sky': '83C9FF', 'purple': 'E5D2FF'}
 
 
 def ink(hexcode, alpha=1):
@@ -39,7 +39,8 @@ def label(value, x, y, size, color, weight=0.3, center=False):
 def card(cue, y=0, levels=(None, None)):
     sector, key, action, detail, name, beat, hint = cue
     accent = ink(COLORS[name])
-    box(((0, y), (W, H)), 13, ink('101B26', 0.89))
+    background = ink('60249D', 0.97) if name == 'purple' else ink('101B26', 0.89)
+    box(((0, y), (W, H)), 13, background)
     legs, charge = levels
     if legs is None and charge is None:
         box(((12, y + 55), (6, 6)), 3, accent)
@@ -65,9 +66,9 @@ def card(cue, y=0, levels=(None, None)):
                 if amount > 0:
                     box(((x, y + 49), (max(1, 37 * amount), 3)), 1.5, ink(color))
     label(hint, 99, y + 50, 11, accent)
-    box(((11, y + 22), (65, 25)), 8, accent)
-    label(key, 43.5, y + (28 if len(key) > 1 else 24), 11 if len(key) > 1 else 18, ink('0B1521'), 0.58, True)
-    label(action, 84, y + 25, 16, ink('FAFBFF'), 0.48)
+    box(((6, y + 20), (78, 28)), 8, accent)
+    label(key, 45, y + (26 if len(key) > 1 else 22), 14 if len(key) > 1 else 20, ink('0B1521'), 0.58, True)
+    label(action, 90, y + 25, 16, ink('FAFBFF'), 0.48)
     # Верхние полосы — запас. Нижняя — решение: сколько E ещё нужно сейчас.
     show_kick = 'E' in detail
     tint = 'CDD9E5'
@@ -78,8 +79,8 @@ def card(cue, y=0, levels=(None, None)):
             tint = '64F5BC' if beat[2] is not None else '83C9FF'
         elif key == 'W + E' or detail.startswith(('Есть силы?', 'Пропустил?')):
             tint = '83C9FF'
-        box(((12, y + 3), (21, 16)), 5, ink(tint))
-        label('E', 22.5, y + 3, 12, ink('0B1521'), 0.58, True)
+        box(((9, y + 2), (26, 17)), 5, ink(tint))
+        label('E', 22, y + 2, 13, ink('0B1521'), 0.58, True)
         detail = ' '.join(detail.replace('E', '').split())
     label(detail, 40 if show_kick else 12, y + 3, 14 if beat else 13, ink(tint), 0.5)
     if show_kick and not beat:

@@ -138,11 +138,16 @@ class AdaptiveTests(unittest.TestCase):
     def test_turbo_and_kick_are_independent(self):
         self.g.x, self.g.climb = 724, True
         self.g.next_kick = 2
-        self.assertEqual(self.tick(0.2, 1, 2, speed=17)[5][2], 4)
+        cue = self.tick(0.2, 1, 2, speed=17)
+        self.assertEqual(cue[5][2], 4)
+        self.assertEqual(cue[4], 'purple')
         cue = self.tick(0.2, 0.9, 1.8, speed=16)
         self.assertEqual(cue[1:3], ('ПРОБЕЛ', 'Держи · 1,8 с'))
         self.assertEqual(cue[5][2], 3)
-        self.assertNotEqual(self.tick(0.2, 0.8, 0, speed=17)[1], 'ПРОБЕЛ')
+        self.assertEqual(cue[4], 'purple')
+        cue = self.tick(0.2, 0.8, 0, speed=17)
+        self.assertNotEqual(cue[1], 'ПРОБЕЛ')
+        self.assertNotEqual(cue[4], 'purple')
         self.assertIsNone(self.tick(0.2, 0.7, 0, slow='1')[5])
 
     def test_recovery_adapts_to_speed_and_stops_at_target(self):
@@ -172,6 +177,7 @@ class AdaptiveTests(unittest.TestCase):
         self.tick(0.16, None, 2, speed=15, climb=False)
         cue = self.tick(0.16, None, 1.84, speed=15, climb=False)
         self.assertTrue(cue[2].startswith('Держи'))
+        self.assertEqual(cue[4], 'gold')
         self.g.x, self.g.next_boost = 1207, 12
         cue = self.tick(0.16, None, 1.68, speed=34, climb=False)
         self.assertEqual(cue[1:3], ('W', 'Отпусти пробел'))

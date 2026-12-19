@@ -6,9 +6,12 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 #guide,#split{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px #09363627}
 #split{top:18px;border-radius:12px;padding:10px;background:white;color:#ae245f}#split.ahead{color:#027856}
 @media(max-width:1130px){#split{top:90px;font-size:12px}}
-#guide{bottom:24px;width:312px;border-radius:16px;background:#fffefcf7;padding:10px 14px;border:1px solid white}
-#guide[hidden]{display:none}#guide small{display:flex;justify-content:space-between;font-size:12px}#guide small b{color:#00765c}#action{font-size:20px;color:#00634c;letter-spacing:-.3px;display:block;margin:4px 0}
-#action.turbo{color:#9e5400}#action.stop{color:#c24028}#legs{font-size:14px;color:#42615b}#legs.go{color:#007753;font-weight:800}#legs.beat{background:#bbf6d2;border-radius:4px}
+#guide{bottom:20px;width:346px;border-radius:16px;background:#fffefcf7;padding:10px 14px;border:1px solid white}
+#guide[hidden]{display:none}#guide small{display:flex;justify-content:space-between;font-size:12px}#guide small b{color:#00765c}#action{font-size:23px;color:#004f3c;background:#c1f6df;letter-spacing:-.3px;display:block;margin:5px 0;padding:5px 10px;border-radius:9px}
+#action.turbo{color:#713300;background:#ffdb86}#action.stop{color:#852214;background:#ffd1c2}#legs{font-size:16px;color:#42615b}#legs.go{color:#007753;font-weight:800}#legs.beat{background:#bbf6d2;border-radius:4px}
+#guide.combo{background:#60249d;border-color:#caa1ff;color:white}
+#guide.combo small,#guide.combo small b,#guide.combo #legs{background:none;color:white}
+#guide.combo #action{background:#e5d2ff;color:#39135c}
 @media(max-width:940px){#spiritView{top:72px;right:6px;width:174px}#keys kbd{padding:5px 4px;font-size:10px}#split{top:80px;font-size:12px}}
 @media(max-width:780px){#spiritView{top:122px;width:158px}#keys kbd{padding:4px 3px}#guide{bottom:8px;width:275px;padding:7px 10px}#action{font-size:17px}#guide small{font-size:11px}#legs{font-size:13px}#split{top:65px}}
 #actions{bottom:20px}#actions button{font-size:13px;padding:10px}#status{top:26%;line-height:1.55;padding:12px 20px;pointer-events:none}
@@ -25,7 +28,7 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 @media(max-width:730px){#select{display:block;margin:6px 0}#parts{grid-template-columns:1fr 1fr}#parts button{font-size:11px}#parts button span{display:none}}
 #course text{fill:#4d736a;font:600 10.5px -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;text-anchor:middle}
 #preview{font-size:18px;white-space:nowrap}#picker footer small{margin-top:5px}#fromStart{background:#006c54;color:white;margin-left:4px}#fromStart:hover{background:#005742}
-@media(max-width:1100px){#actions{bottom:122px}#mini{width:135px}#stats{gap:9px}}
+@media(max-width:1100px){#actions{bottom:132px}#mini{width:135px}#stats{gap:9px}}
 @media(max-width:780px){#actions{bottom:100px}#mini{width:90px;left:6px;bottom:64px}#mini small{display:none}#resources{top:68px}#speed,#clock,#preview{font-size:16px}#status{font-size:15px;top:31%}#picker section{padding:12px}#course{margin:8px 0;height:52dvh}#picker h1{font-size:21px}}
 @media(max-height:550px){#course{height:47dvh}#picker section{padding:10px}#picker h1{font-size:18px}#mini{width:90px}#status{font-size:14px;top:33%}}
 </style>
@@ -269,6 +272,7 @@ function startPractice(){
     $('guide').hidden=done;
     if(!done){
       const c=coach.cue(rider,where);
+      $('guide').classList.toggle('combo',c.color==='turbo'&&!!c.beat);
       $('hint').textContent=c.hint;$('action').textContent=c.action;$('action').className=c.color||'';
       $('legs').textContent=c.detail;$('legs').classList.toggle('go',!!c.go);$('legs').classList.toggle('beat',!!c.beat);
     }

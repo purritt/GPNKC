@@ -813,6 +813,8 @@ class Guide:
             hint = 'Проходы → ← → ←'
         elif 1370 <= x < SIGN and not late:
             hint = 'В зону чуть левее'
+        if key == 'ПРОБЕЛ' and beat and beat[2] != 0:
+            color = 'purple'
         if not detail:
             detail = 'Если есть заряд' if key == 'ПРОБЕЛ' else 'Ровный темп'
         return sector, key, action.replace('.', ','), detail.replace('.', ','), color, beat, hint
