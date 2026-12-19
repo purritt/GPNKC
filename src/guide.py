@@ -502,7 +502,7 @@ class Guide:
         t = self.t + min(0.22, max(0, age))
         x = self.x + (t - self.t) * self.v
         sector = 1 + (x >= 460.7) + (x >= 1008.4)
-        key, action, detail, color = 'W', 'Держи газ', '', 'mint'
+        key, action, detail, color = 'W', 'Держи газ', '', 'sky'
         beat = None
         legs, charge = self.levels(t)
         if self.fall:
@@ -611,7 +611,7 @@ class Guide:
                     or action.startswith('Турбо через')
                     or index == len(BOOST) - 1
                 ):
-                    key, action, detail, color = 'W', 'Держи газ', 'Нет заряда', 'mint'
+                    key, action, detail, color = 'W', 'Держи газ', 'Нет заряда', 'sky'
                 if hint in ('Копи до выхода', 'Турбо ещё можно', 'Жми у АКБ справа →'):
                     hint = 'Батарейка справа  →' if saving else ''
                 late = saving = False
@@ -677,11 +677,11 @@ class Guide:
                         if lock['ease'] <= phase * 60 < lock['ease'] + lock['pause']:
                             key, action = ('S' if braking else 'W'), 'Руль прямо'
                         elif phase >= gas:
-                            key, color = 'W + ' + arrow, 'mint'
+                            key = 'W + ' + arrow
                         elif braking and self.v * 2.25 > (6, 13, 5)[self.next_turn]:
                             key, color = 'S + ' + arrow, 'coral'
                     else:
-                        key, action, detail, color = 'W', 'Газ на выходе', 'Выпрямляй руль', 'mint'
+                        key, action, detail = 'W', 'Газ на выходе', 'Выпрямляй руль'
         if self.climb:
             # Перед «10» будет отдых; за «10» больше подъёмов не будет. Смотрим на
             # скорость после серии, а не на предполагаемое число нажатий игрока.
@@ -813,7 +813,9 @@ class Guide:
             hint = 'Проходы → ← → ←'
         elif 1370 <= x < SIGN and not late:
             hint = 'В зону чуть левее'
-        if key == 'ПРОБЕЛ' and beat and beat[2] != 0:
+        if key == 'W + E' and color == 'sky':
+            color = 'mint'
+        elif key == 'ПРОБЕЛ' and beat and beat[2] != 0:
             color = 'purple'
         if not detail:
             detail = 'Если есть заряд' if key == 'ПРОБЕЛ' else 'Ровный темп'

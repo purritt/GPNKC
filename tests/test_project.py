@@ -135,6 +135,13 @@ class AdaptiveTests(unittest.TestCase):
         self.assertIsNone(self.tick(0.2, 0.5)[5][2])
         self.assertIsNone(self.tick(0.16, 0)[5])
 
+    def test_plain_gas_is_blue_with_or_without_charge_reading(self):
+        self.g.x = 605
+        for charge in (None, 0):
+            cue = self.tick(0.17, None, charge, speed=25, climb=False)
+            self.assertEqual(cue[1:3], ('W', 'Держи газ'))
+            self.assertEqual(cue[4], 'sky')
+
     def test_turbo_and_kick_are_independent(self):
         self.g.x, self.g.climb = 724, True
         self.g.next_kick = 2
@@ -146,8 +153,8 @@ class AdaptiveTests(unittest.TestCase):
         self.assertEqual(cue[5][2], 3)
         self.assertEqual(cue[4], 'purple')
         cue = self.tick(0.2, 0.8, 0, speed=17)
-        self.assertNotEqual(cue[1], 'ПРОБЕЛ')
-        self.assertNotEqual(cue[4], 'purple')
+        self.assertEqual(cue[1], 'W + E')
+        self.assertEqual(cue[4], 'mint')
         self.assertIsNone(self.tick(0.2, 0.7, 0, slow='1')[5])
 
     def test_recovery_adapts_to_speed_and_stops_at_target(self):

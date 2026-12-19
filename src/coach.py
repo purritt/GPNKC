@@ -14,7 +14,13 @@ from bars import Gauges
 
 
 W, H = 256, 68
-COLORS = {'mint': '54E8B1', 'gold': 'FFD257', 'coral': 'FF866E', 'sky': '83C9FF', 'purple': 'E5D2FF'}
+COLORS = {
+    'sky': ('83C9FF', '074AA2'),
+    'mint': ('54E8B1', '006038'),
+    'gold': ('FFF1AF', 'FFC52C'),
+    'purple': ('E5D2FF', '60249D'),
+    'coral': ('FFAC9B', '9D2032'),
+}
 
 
 def ink(hexcode, alpha=1):
@@ -38,54 +44,52 @@ def label(value, x, y, size, color, weight=0.3, center=False):
 
 def card(cue, y=0, levels=(None, None)):
     sector, key, action, detail, name, beat, hint = cue
-    accent = ink(COLORS[name])
-    background = ink('60249D', 0.97) if name == 'purple' else ink('101B26', 0.89)
-    box(((0, y), (W, H)), 13, background)
+    foreground, background = COLORS[name]
+    accent = ink(foreground)
+    gold = name == 'gold'
+    text = ink('142032' if gold else 'FFFFFF')
+    box(((0, y), (W, H)), 13, ink(background, 0.97))
     legs, charge = levels
     if legs is None and charge is None:
         box(((12, y + 55), (6, 6)), 3, accent)
-        label('ПО ПЛАНУ' if sector else 'BAZA', 24, y + 51, 10, ink('CFD9E5'), 0.5)
+        label('ПО ПЛАНУ' if sector else 'BAZA', 24, y + 51, 10, text, 0.5)
     else:
         energy = f'E{legs:.0%}' if legs is not None else 'E —'
         turbo = f'Т{charge:.1f}с'.replace('.', ',') if charge is not None else 'Т —'
-        label(
-            energy,
-            10,
-            y + 52,
-            10.5,
-            ink('CDD9E5' if legs is None else 'FF866E' if legs < 0.26 else '64F5BC'),
-            0.55,
-        )
-        label(turbo, 55, y + 52, 11, ink('FFD257' if charge else 'CDD9E5'), 0.55)
+        low, ready = ('811528', '004331') if gold else ('FFC1B7', '82FFD1')
+        energy_color = low if legs is not None and legs < 0.26 else ready
+        turbo_color = '503400' if gold else 'FFD257'
+        label(energy, 10, y + 52, 10.5, ink(energy_color) if legs is not None else text, 0.55)
+        label(turbo, 55, y + 52, 11, ink(turbo_color) if charge else text, 0.55)
         for x, amount, color in (
-            (11, legs, 'FF866E' if legs is not None and legs < 0.26 else '64F5BC'),
-            (55, charge / 4 if charge is not None else None, 'FFD257'),
+            (11, legs, energy_color),
+            (55, charge / 4 if charge is not None else None, turbo_color),
         ):
             if amount is not None:
-                box(((x, y + 49), (37, 3)), 1.5, ink('38495A'))
+                box(((x, y + 49), (37, 3)), 1.5, ink('FFF1AF' if gold else '24354B'))
                 if amount > 0:
                     box(((x, y + 49), (max(1, 37 * amount), 3)), 1.5, ink(color))
-    label(hint, 99, y + 50, 11, accent)
+    label(hint, 99, y + 50, 11, text)
     box(((6, y + 20), (78, 28)), 8, accent)
     label(key, 45, y + (26 if len(key) > 1 else 22), 14 if len(key) > 1 else 20, ink('0B1521'), 0.58, True)
-    label(action, 90, y + 25, 16, ink('FAFBFF'), 0.48)
+    label(action, 90, y + 25, 16, text, 0.48)
     # Верхние полосы — запас. Нижняя — решение: сколько E ещё нужно сейчас.
     show_kick = 'E' in detail
-    tint = 'CDD9E5'
+    tint = 'E3ECF5'
     if show_kick:
         if detail.startswith(('Сил нет', 'Отпусти E · копи силы')):
-            tint = 'FF866E'
+            tint = 'FFC1B7'
         elif beat:
-            tint = '64F5BC' if beat[2] is not None else '83C9FF'
+            tint = '82FFD1' if beat[2] is not None else 'ACDEFF'
         elif key == 'W + E' or detail.startswith(('Есть силы?', 'Пропустил?')):
-            tint = '83C9FF'
+            tint = 'ACDEFF'
         box(((9, y + 2), (26, 17)), 5, ink(tint))
         label('E', 22, y + 2, 13, ink('0B1521'), 0.58, True)
         detail = ' '.join(detail.replace('E', '').split())
-    label(detail, 40 if show_kick else 12, y + 3, 14 if beat else 13, ink(tint), 0.5)
+    label(detail, 40 if show_kick else 12, y + 3, 14 if beat else 13, text if gold else ink(tint), 0.5)
     if show_kick and not beat:
         for i in range(4):
-            box(((201 + 12 * i, y + 7), (9, 8)), 3, ink(tint, 0.35))
+            box(((201 + 12 * i, y + 7), (9, 8)), 3, ink('503400' if gold else tint, 0.35))
     if beat:
         n, current, left = beat
         width = 126 / n

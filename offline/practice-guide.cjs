@@ -102,7 +102,8 @@ function practiceGuide(m,t,line,log){
     if(s.down)return {hint,action:'Падение',detail:'Выпрями руль · затем W',color:'stop'};
     const turn=corner(s,ref.tick);
     if(turn)return {hint,...turn};
-    const base={hint,action:'W · держи газ',...legs(s)};
+    const effort=legs(s);
+    const base={hint,action:effort.beat?'W + E · толкайся':'W · держи газ',...effort};
     if(x>=sign&&x<exit)return {...base,action:'W · зона 10'};
     if(x>=1187&&x<1207)return {...base,action:'Отпусти пробел',detail:'Сохрани АКБ на подъём'};
     if(x>=1207&&x<1289&&s.charge)return {...base,action:'W · сохрани турбо'};

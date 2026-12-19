@@ -6,12 +6,11 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 #guide,#split{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;box-shadow:0 4px 18px #09363627}
 #split{top:18px;border-radius:12px;padding:10px;background:white;color:#ae245f}#split.ahead{color:#027856}
 @media(max-width:1130px){#split{top:90px;font-size:12px}}
-#guide{bottom:20px;width:346px;border-radius:16px;background:#fffefcf7;padding:10px 14px;border:1px solid white}
-#guide[hidden]{display:none}#guide small{display:flex;justify-content:space-between;font-size:12px}#guide small b{color:#00765c}#action{font-size:23px;color:#004f3c;background:#c1f6df;letter-spacing:-.3px;display:block;margin:5px 0;padding:5px 10px;border-radius:9px}
-#action.turbo{color:#713300;background:#ffdb86}#action.stop{color:#852214;background:#ffd1c2}#legs{font-size:16px;color:#42615b}#legs.go{color:#007753;font-weight:800}#legs.beat{background:#bbf6d2;border-radius:4px}
-#guide.combo{background:#60249d;border-color:#caa1ff;color:white}
-#guide.combo small,#guide.combo small b,#guide.combo #legs{background:none;color:white}
-#guide.combo #action{background:#e5d2ff;color:#39135c}
+#guide{bottom:20px;width:346px;border-radius:16px;background:#074aa2;color:white;--accent:#83c9ff;padding:10px 14px;border:1px solid var(--accent)}
+#guide[hidden]{display:none}#guide small{display:flex;justify-content:space-between;font-size:12px;color:inherit}#action{font-size:23px;color:#0b1521;background:var(--accent);letter-spacing:-.3px;display:block;margin:5px 0;padding:5px 10px;border-radius:9px}
+#guide.kick{background:#006038;--accent:#54e8b1}#guide.turbo{background:#ffc52c;--accent:#fff1af;color:#142032}
+#guide.stop{background:#9d2032;--accent:#ffac9b}#guide.combo{background:#60249d;--accent:#e5d2ff}
+#legs{font-size:16px}#legs.go{font-weight:800}
 @media(max-width:940px){#spiritView{top:72px;right:6px;width:174px}#keys kbd{padding:5px 4px;font-size:10px}#split{top:80px;font-size:12px}}
 @media(max-width:780px){#spiritView{top:122px;width:158px}#keys kbd{padding:4px 3px}#guide{bottom:8px;width:275px;padding:7px 10px}#action{font-size:17px}#guide small{font-size:11px}#legs{font-size:13px}#split{top:65px}}
 #actions{bottom:20px}#actions button{font-size:13px;padding:10px}#status{top:26%;line-height:1.55;padding:12px 20px;pointer-events:none}
@@ -28,10 +27,14 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 @media(max-width:730px){#select{display:block;margin:6px 0}#parts{grid-template-columns:1fr 1fr}#parts button{font-size:11px}#parts button span{display:none}}
 #course text{fill:#4d736a;font:600 10.5px -apple-system,BlinkMacSystemFont,sans-serif;pointer-events:none;text-anchor:middle}
 #preview{font-size:18px;white-space:nowrap}#picker footer small{margin-top:5px}#fromStart{background:#006c54;color:white;margin-left:4px}#fromStart:hover{background:#005742}
-@media(max-width:1100px){#actions{bottom:132px}#mini{width:135px}#stats{gap:9px}}
+#lineToggle{min-width:145px}#lineToggle[aria-pressed=true]{background:#006c54;color:white}
+@media(max-width:1300px){#actions{bottom:132px}}
+@media(max-width:1100px){#mini{width:135px}#stats{gap:9px}}
+@media(max-width:640px){#actions{max-width:calc(100vw - 120px);flex-wrap:wrap;justify-content:flex-end}#actions button{padding:7px;font-size:12px}}
 @media(max-width:780px){#actions{bottom:100px}#mini{width:90px;left:6px;bottom:64px}#mini small{display:none}#resources{top:68px}#speed,#clock,#preview{font-size:16px}#status{font-size:15px;top:31%}#picker section{padding:12px}#course{margin:8px 0;height:52dvh}#picker h1{font-size:21px}}
 @media(max-height:550px){#course{height:47dvh}#picker section{padding:10px}#picker h1{font-size:18px}#mini{width:90px}#status{font-size:14px;top:33%}}
 </style>
+<button id="lineToggle" aria-pressed="true" aria-label="Линия траектории" aria-keyshortcuts="L">Скрыть линию · L</button>
 <div id="split" hidden></div>
 <div id="spiritView"><canvas id="pace" width="320" height="180"></canvas><strong id="otherSpeed">Дух</strong></div>
 <div id="guide" hidden><small><b>BZ · ТЕБЕ</b><span id="hint"></span></small><b id="action"></b><span id="legs"></span></div>
@@ -118,6 +121,15 @@ function startPractice(){
     scene.setGhost(look);
   }finally{models.f=make}
   const ribbon=addRacingLine(load(988177),ghostObject.parent,line.slice(first));
+  const lineToggle=$('lineToggle');
+  $('actions').append(lineToggle);
+  function toggleLine(){
+    ribbon.visible=!ribbon.visible;
+    lineToggle.setAttribute('aria-pressed',String(ribbon.visible));
+    lineToggle.textContent=ribbon.visible?'Скрыть линию · L':'Показать линию · L';
+    dirty=true;
+  }
+  lineToggle.onclick=toggleLine;
   // Когда дух вне поля зрения, он остаётся в своей камере. Второй вид не двигает физику.
   const chase=load(633734).f($('pace'),t,course.h,look,0);
   chase.setEffects(false);chase.setSharpness(.5);
@@ -216,6 +228,7 @@ function startPractice(){
     if(!picker.hidden)return;
     if(code==='KeyR'){if(!e.repeat)reset(origin,part);return}
     if(code==='KeyP'){if(!e.repeat)pause();return}
+    if(code==='KeyL'){if(!e.repeat)toggleLine();return}
     if(!codes[code])return;
     e.preventDefault();
     if(e.repeat||mode==='finished'||!ready)return;
@@ -272,9 +285,9 @@ function startPractice(){
     $('guide').hidden=done;
     if(!done){
       const c=coach.cue(rider,where);
-      $('guide').classList.toggle('combo',c.color==='turbo'&&!!c.beat);
-      $('hint').textContent=c.hint;$('action').textContent=c.action;$('action').className=c.color||'';
-      $('legs').textContent=c.detail;$('legs').classList.toggle('go',!!c.go);$('legs').classList.toggle('beat',!!c.beat);
+      $('guide').className=c.color==='turbo'&&c.beat?'combo':c.color||(c.beat?'kick':'');
+      $('hint').textContent=c.hint;$('action').textContent=c.action;
+      $('legs').textContent=c.detail;$('legs').classList.toggle('go',!!c.go);
     }
     const keys=log[tick]||0,on=[keys&m.y,keys&m.$,keys&m.G,keys&m.F,line[tick]?.kick||spirit.kickAge<6,line[tick]?.turbo];
     buttons.forEach((b,j)=>b.classList.toggle('on',!!on[j]&&!done));
