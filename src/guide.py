@@ -3,7 +3,7 @@ import json
 import time
 from bisect import bisect_right
 from math import ceil
-from record import FIELDS, PROJECT, RACE_FIELDS, ROOT
+from record import FIELDS, PROJECT, RACE_FIELDS, ROOT, clock_jump
 
 
 # Отметки из трассы v11. Скорость в HUD масштабирована, а не равна метрам трассы за секунду.
@@ -889,24 +889,43 @@ class Feed:
             if time.time() - stamp > 0.75:
                 self.updated = 0
                 return
-            if path != self.path:
-                self.path, self.offset, self.guide = path, 0, Guide()
-                hud = None
+            offset = self.offset if path == self.path else 0
             with path.open('rb') as f:
-                f.seek(self.offset)
+                f.seek(offset)
                 data = f.read()
             # Не читаем незавершённую строку в момент записи.
             end = data.rfind(b'\n') + 1
-            fields = RACE_FIELDS if path.parent == self.races else FIELDS
+            race = path.parent == self.races
+            fields = RACE_FIELDS if race else FIELDS
+            elapsed = stamp - self.updated
             for row in csv.reader(data[:end].decode().splitlines()):
-                if len(row) == len(fields) and row[0].isdigit():
-                    state = dict(zip(fields, row))
-                    # Запись может идти в уже запущенном процессе со старой схемой CSV.
-                    if hud and -0.3 <= int(row[0]) / 1000 - hud[0] <= 0.45:
-                        state.update(tyre=hud[3], wear=hud[4], wet=str(hud[5]))
-                    self.guide.feed(state)
-                    self.updated = stamp
-            self.offset += end
+                if len(row) != len(fields) or not row[0].isdigit():
+                    continue
+                state = dict(zip(fields, row))
+                t = int(row[0]) / 1000
+                if path != self.path:
+                    # Старый рекордер после скачка таймера открывает второй файл.
+                    # Сохраняем позицию только при непрерывном движении без нового старта.
+                    continuation = (
+                        race
+                        and self.path is not None
+                        and self.path.parent == self.races
+                        and not state['race_lap']
+                        and state['lap_start'] == '0'
+                        and 0 <= elapsed < 0.75
+                        and 0 < t - self.guide.t < 0.75
+                    )
+                    if not continuation:
+                        self.guide = Guide()
+                    self.path, hud, self.guide.meters = path, None, None
+                elif race and clock_jump(t - self.guide.t, elapsed):
+                    continue
+                if hud and -0.3 <= t - hud[0] <= 0.45:
+                    state.update(tyre=hud[3], wear=hud[4], wet=str(hud[5]))
+                self.guide.feed(state)
+                self.updated = stamp
+            if path == self.path:
+                self.offset = offset + end
         except FileNotFoundError:
             self.updated = 0
 

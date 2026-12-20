@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
 
 from guide import BOOST, KICKS, LAP_MS, TURNS, Feed, Guide
-from record import Recorder, race_reading, tyre_reading
+from record import RACE_FIELDS, Recorder, race_reading, tyre_reading
 
 
 def rows(path):
@@ -59,6 +59,47 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(rows(first.with_name(first.name.replace('.partial', '')))[0]['ms'], '154000')
         self.assertEqual(rows(recorder.path)[0]['lap_start'], '1')
         self.assertFalse((self.base / 'laps.csv').exists())
+
+    def test_sprint_clock_spike_does_not_split_last_lap(self):
+        recorder = Recorder(self.base, race=True)
+        self.addCleanup(recorder.close, 'Stopped')
+        for now, clock in ((2.07, '0:02.070'), (2.38, '2:30.145'), (2.57, '0:02.570')):
+            recorder.accept([clock, 'Круг', '5/5', '2:30.145', '25', 'км/ч'], now)
+        self.assertEqual(len(list(recorder.runs.glob('*.csv'))), 1)
+        self.assertEqual([(r['race_lap'], r['ms']) for r in recorder.rows], [('5', 2070), ('5', 2570)])
+        recorder.accept(['0:05.570', 'Круг', '5/5', '25', 'км/ч'], 5.57)
+        self.assertEqual(recorder.rows[-1]['ms'], 5570)
+        self.assertEqual(
+            race_reading(['0:02.570', '25', 'км/ч', 'Лучшие круги сервера', 'Круг 2'])['race_lap'], ''
+        )
+
+    def test_overlay_follows_split_from_running_legacy_recorder(self):
+        feed = Feed(self.base / 'other', self.base)
+
+        def write(part, ms, start=0):
+            path = self.base / f'{part}.partial.csv'
+            with path.open('a', newline='') as f:
+                writer = csv.DictWriter(f, fieldnames=RACE_FIELDS)
+                if not f.tell():
+                    writer.writeheader()
+                writer.writerow(dict(ms=ms, kmh=25, lap_start=start))
+            feed.refresh()
+
+        write(1, 87, 1)
+        write(1, 1087)
+        write(1, 2070)
+        guide = feed.guide
+        write(1, 150145)
+        self.assertEqual(guide.t, 2.07)
+        write(2, 2570)
+        self.assertIs(feed.guide, guide)
+        self.assertGreater(guide.x, 25)
+        self.assertNotEqual(feed.current()[2], 'Жду отсечку')
+        write(3, 80, 1)
+        self.assertIsNot(feed.guide, guide)
+        self.assertEqual(feed.guide.x, 0)
+        write(4, 4200)
+        self.assertFalse(feed.guide.synced)
 
     def test_tyre_panel_not_competitors_or_menu(self):
         hud = [

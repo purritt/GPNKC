@@ -135,20 +135,30 @@ def reading(values):
 
 def race_reading(values):
     # На /race после HUD есть таблица чужих времён. Это не таймер и не дельты пилота.
-    if 'км/ч' not in values:
-        return
-    speed = values.index('км/ч')
-    lap = next((m[1] for v in values if (m := LAP.fullmatch(v))), '')
-    if not any(CLOCK.fullmatch(v) for v in values[:speed]):
-        return
     if 'Лучшие круги сервера' in values:
         values = values[: values.index('Лучшие круги сервера')]
+    if 'км/ч' not in values or not any(CLOCK.fullmatch(v) for v in values[: values.index('км/ч')]):
+        return
+    lap = ''
+    for i, label in enumerate(values):
+        # В спринте Chrome отдаёт «Круг» и «5/5» отдельными узлами.
+        if label == 'Круг' and i + 1 < len(values):
+            label += ' ' + values[i + 1]
+        if match := LAP.fullmatch(label):
+            lap = match[1]
+            break
     row = reading(values)
     if row:
         for k in ('own_delta_ms', 'leader_delta_ms', 'sector_done', 'sector_ms'):
             row[k] = None
         row['race_lap'] = lap
         return row
+
+
+def clock_jump(delta, elapsed):
+    # При обновлении HUD вместо таймера иногда виден результат прошлого круга.
+    # Настоящий пропуск наблюдений не скрываем: привязку должен сбросить Guide.
+    return 0 <= elapsed < 1.5 and delta > elapsed + 1.5
 
 
 def third_sector(rows, start, end):
@@ -177,7 +187,7 @@ class Recorder:
             with self.summary.open('x', newline='') as f:
                 csv.writer(f).writerow(SUMMARY)
         self.rows = []
-        self.last_seen = 0
+        self.last_seen = self.last_written = 0
 
     def start(self):
         self.stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -234,6 +244,8 @@ class Recorder:
                     self.path.rename(self.runs / (self.stamp + '.csv'))
         if self.rows:
             last = self.rows[-1]['ms']
+            if self.race and clock_jump((row['ms'] - last) / 1000, now - self.last_written):
+                return
             if (row['ms'] == 0 and last > 0) or row['ms'] < last - 750:
                 self.close('Restart')
             elif row['ms'] <= last:
@@ -247,6 +259,7 @@ class Recorder:
                 self.start()
             self.rows.append(row)
             self.writer.writerow(row)
+            self.last_written = now
 
 
 def main(stop=None, race=False):
