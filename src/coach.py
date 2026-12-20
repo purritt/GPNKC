@@ -75,17 +75,31 @@ def card(cue, y=0, levels=(None, None), tyre=''):
         label(hint, 140, y + 51, 9 if len(hint) > 18 else 9.5, text)
     else:
         label(hint, 99, y + 50, 11, text)
+    # Остаток всегда на одном месте, даже когда одновременно нужен пробел.
+    if beat and beat[2]:
+        n, current, left = beat
+        box(((6, y + 3), (78, 43)), 9, ink('FFFFFF'))
+        label('E×', 27, y + 12, 19, ink('0B1521'), 0.6, True)
+        label(str(left), 61, y + 3, 35, ink('0B1521'), 0.62, True)
+        label(key, 90, y + 28, 14, text, 0.58)
+        label(action, 90, y + 5, 16, text, 0.48)
+        width = 87 / n
+        for i in range(n):
+            x = 162 + i * width
+            box(((x, y + 32), (width - 3, 10)), 3, ink('82FFD1' if i < left else '38495A'))
+            if i == current:
+                box(((x, y + 28), (width - 3, 2)), 1, ink('FFFFFF'))
+        return
     box(((6, y + 20), (78, 28)), 8, accent)
     label(key, 45, y + (26 if len(key) > 1 else 22), 14 if len(key) > 1 else 20, ink('0B1521'), 0.58, True)
     label(action, 90, y + 25, 16, text, 0.48)
-    # Верхние полосы — запас. Нижняя — решение: сколько E ещё нужно сейчас.
     show_kick = 'E' in detail
     tint = 'E3ECF5'
     if show_kick:
         if detail.startswith(('Сил нет', 'Отпусти E · копи силы')):
             tint = 'FFC1B7'
         elif beat:
-            tint = '82FFD1' if beat[2] is not None else 'ACDEFF'
+            tint = 'ACDEFF'
         elif key == 'W + E' or detail.startswith(('Есть силы?', 'Пропустил?')):
             tint = 'ACDEFF'
         box(((9, y + 2), (26, 17)), 5, ink(tint))
@@ -96,13 +110,10 @@ def card(cue, y=0, levels=(None, None), tyre=''):
         for i in range(4):
             box(((201 + 12 * i, y + 7), (9, 8)), 3, ink('503400' if gold else tint, 0.35))
     if beat:
-        n, current, left = beat
+        n, current, _ = beat
         width = 126 / n
         for i in range(n):
-            filled = i < left if left is not None else i == current
-            box(((121 + i * width, y + 6), (width - 4, 10)), 3, ink(tint if filled else '38495A'))
-        if current is not None and left is not None:
-            box(((121 + current * width, y + 2), (width - 4, 2)), 1, ink('FFFFFF'))
+            box(((121 + i * width, y + 6), (width - 4, 10)), 3, ink(tint if i == current else '38495A'))
 
 
 class Board(A.NSView):

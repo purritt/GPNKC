@@ -58,9 +58,9 @@ function practiceGuide(m,t,line,log){
       const n=Math.min(b.steps.length-b.used,Math.floor((s.stamina+.05)*10+1e-8));
       if(!n)return {detail:'Нет сил · отпусти E'};
       const wait=Math.max((m.t-s.kickAge)/m.A,(line[b.steps[b.used]].progress-x)/v);
-      if(wait>.23)return {detail:'E ещё ×'+n+' · через '+seconds(wait)};
-      if(s.kickHeld)return {detail:'Отпусти E · ещё ×'+n,go:true};
-      return {detail:'E ещё ×'+n+(wait>0?' · готовь':' · жми'),go:true,beat:wait<=0};
+      if(s.kickHeld)return {left:n,detail:'Отпусти E',go:true};
+      if(wait>.23)return {left:n,detail:'Следующий через '+seconds(wait)};
+      return {left:n,detail:wait>0?'Готовь E':'Жми E',go:true,beat:wait<=0};
     }
     const next=bursts.find(q=>q.start>x);
     if(next&&(next.start-x)/v<1.6)return {detail:'Готовь E ×'+next.steps.length+' · через '+seconds((next.start-x)/v)};

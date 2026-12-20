@@ -11,6 +11,11 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 #guide.kick{background:#006038;--accent:#54e8b1}#guide.turbo{background:#ffc52c;--accent:#fff1af;color:#142032}
 #guide.stop{background:#9d2032;--accent:#ffac9b}#guide.combo{background:#60249d;--accent:#e5d2ff}
 #legs{font-size:16px}#legs.go{font-weight:800}
+#remaining:not([hidden]){position:absolute;left:12px;top:29px;bottom:9px;width:86px;display:flex;align-items:center;justify-content:center;gap:3px;background:white;color:#0b1521;border-radius:10px;font-size:21px;font-weight:800}
+#remaining strong{font:900 40px/1 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}
+#remaining:not([hidden])~#action{margin-left:92px;font-size:19px;padding:7px}
+#remaining:not([hidden])~#legs{margin-left:92px}
+@media(max-width:780px){#remaining:not([hidden]){left:8px;top:24px;bottom:6px;width:69px;font-size:17px}#remaining strong{font-size:34px}#remaining:not([hidden])~#action{margin-left:74px;font-size:15px;padding:6px}#remaining:not([hidden])~#legs{margin-left:74px}}
 @media(max-width:940px){#spiritView{top:72px;right:6px;width:174px}#keys kbd{padding:5px 4px;font-size:10px}#split{top:80px;font-size:12px}}
 @media(max-width:780px){#spiritView{top:122px;width:158px}#keys kbd{padding:4px 3px}#guide{bottom:8px;width:275px;padding:7px 10px}#action{font-size:17px}#guide small{font-size:11px}#legs{font-size:13px}#split{top:65px}}
 #actions{bottom:20px}#actions button{font-size:13px;padding:10px}#status{top:26%;line-height:1.55;padding:12px 20px;pointer-events:none}
@@ -37,7 +42,7 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
 <button id="lineToggle" aria-pressed="true" aria-label="Линия траектории" aria-keyshortcuts="L">Скрыть линию · L</button>
 <div id="split" hidden></div>
 <div id="spiritView"><canvas id="pace" width="320" height="180"></canvas><strong id="otherSpeed">Дух</strong></div>
-<div id="guide" hidden><small><b>BZ · ТЕБЕ</b><span id="hint"></span></small><b id="action"></b><span id="legs"></span></div>
+<div id="guide" hidden><small><b>BZ · ТЕБЕ</b><span id="hint"></span></small><b id="remaining" hidden aria-label="Осталось толчков">E×<strong id="left"></strong></b><b id="action"></b><span id="legs"></span></div>
 <button id="mini" title="Клик по трассе — новый старт"><svg viewBox="26 136 522 412" aria-label="Мини-карта"></svg><small>Карта · M</small></button>
 <div id="picker" role="dialog" aria-modal="true" aria-label="Точка старта">
   <section>
@@ -286,6 +291,7 @@ function startPractice(){
     if(!done){
       const c=coach.cue(rider,where);
       $('guide').className=c.color==='turbo'&&c.beat?'combo':c.color||(c.beat?'kick':'');
+      $('remaining').hidden=!c.left;$('left').textContent=c.left||'';
       $('hint').textContent=c.hint;$('action').textContent=c.action;
       $('legs').textContent=c.detail;$('legs').classList.toggle('go',!!c.go);
     }
