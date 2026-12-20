@@ -22,4 +22,4 @@ assert.equal(track.checkpoints.length,14);
 assert.deepEqual(track.sectorEnds,[3,8]);
 const world = () => physics.U(track,1,210);
 const step = (w, buttons) => physics.D(track,w,[buttons]);
-module.exports = {physics, track, world, step};
+module.exports = {physics, track, world, step, raw};
