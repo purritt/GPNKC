@@ -182,6 +182,10 @@ class Coach(NSObject):
         self.enabled = not self.enabled
         sender.setTitle_('Скрыть подсказки' if self.enabled else 'Включить подсказки')
 
+    def bank_(self, sender):
+        self.feed.bank_turns = not self.feed.bank_turns
+        sender.setState_(int(self.feed.bank_turns))
+
     def tick_(self, timer):
         now = time.monotonic()
         if self.ready_at and now >= self.ready_at:
@@ -320,7 +324,11 @@ def run(overlay_only=False):
     item = A.NSStatusBar.systemStatusBar().statusItemWithLength_(A.NSVariableStatusItemLength)
     item.button().setTitle_('BZ')
     menu = A.NSMenu.alloc().initWithTitle_('BAZA')
-    for title, action in [('Скрыть подсказки', 'toggle:'), ('Завершить подсказки', 'quit:')]:
+    for title, action in [
+        ('Скрыть подсказки', 'toggle:'),
+        ('Копить турбо у шпилек · со следующего круга H/M', 'bank:'),
+        ('Завершить подсказки', 'quit:'),
+    ]:
         entry = menu.addItemWithTitle_action_keyEquivalent_(title, action, '')
         entry.setTarget_(c)
     item.setMenu_(menu)

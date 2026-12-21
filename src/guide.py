@@ -112,7 +112,9 @@ def pause_text(wait, n):
 
 
 class Guide:
-    def __init__(self):
+    def __init__(self, bank_turns=False):
+        self.bank_turns = bank_turns
+        self.double_charge = False
         self.t = self.v = self.x = 0
         self.climb = self.slow = self.spent = self.fall = self.wet = False
         self.split = self.delta = ''
@@ -172,6 +174,22 @@ class Guide:
         gap = stamp - previous[0] if previous else float('inf')
         old_legs, old_charge = previous[1:] if gap < 0.6 else (None, None)
         if charge is not None:
+            # После двух шпилек интеграл скорости ошибается на 10–17 м.
+            # Только видимый скачок с 2 до 4 с подтверждает вторую АКБ пары.
+            if (
+                self.bank_turns
+                and self.synced
+                and not self.fall
+                and self.tyre in ('H', 'M')
+                and 290 <= self.x <= 336
+                and old_charge is not None
+                and 1.8 <= old_charge <= 2.1
+                and charge >= 3.8
+            ):
+                self.double_charge = True
+                self.x = 312.5 + (self.t - stamp) * self.v
+                self.next_turn, self.next_boost = 2, 4
+                self.turn_at = self.boost_at = None
             if charge <= 0.03 or old_charge is None:
                 self.draining_until = self.boost_end = 0
             elif charge < old_charge - 0.025 or old_charge <= 0.03 and 0.4 < charge < 1.93:
@@ -312,6 +330,8 @@ class Guide:
         return start, min(n, available)
 
     def boost_point(self, index):
+        if index == 4 and self.double_charge:
+            return 320
         # Двойной заряд после пропуска на змейке тратим сразу за правой АКБ.
         if index == 9 and self.bank_slalom:
             return 874
@@ -320,7 +340,7 @@ class Guide:
     def feed(self, row):
         t, v = int(row['ms']) / 1000, int(row['kmh']) / 2.25
         if t < self.t:
-            self.__init__()
+            self.__init__(self.bank_turns)
         self.update_tyres(row, t)
         dt = t - self.t
         if not self.t:
@@ -434,7 +454,7 @@ class Guide:
             self.next_boost += 1
             self.boost_at = t + (p - self.x) / max(v, 1) if p + 5 >= self.x else None
         if self.boost_at is not None and accelerating:
-            duration = BOOST[self.next_boost - 1][1]
+            duration = 4 if self.double_charge and self.next_boost == 5 else BOOST[self.next_boost - 1][1]
             start = max(self.boost_at, t - max(dt, (v - self.gas_cap / 2.25) / 6.912))
             if self.next_boost == 1:
                 start = max(self.boost_at, t - 1)
@@ -657,6 +677,16 @@ class Guide:
                 if hint in ('Копи до выхода', 'Турбо ещё можно', 'Жми у АКБ справа →'):
                     hint = 'Батарейка справа  →' if saving else ''
                 late = saving = False
+            elif (
+                self.bank_turns
+                and self.tyre in ('H', 'M')
+                and self.next_boost in (3, 4)
+                and 240 <= x < 293
+                and 1.8 <= charge <= 2.1
+                and not flowing
+            ):
+                key, action, detail, color = 'W', 'Копи турбо', 'Жди левую АКБ', 'sky'
+                hint, late = 'После правой шпильки', False
             elif flowing and hold:
                 key, action, detail, color = 'W', 'Отпусти пробел', 'Расход идёт · сохрани заряд', 'coral'
             elif (
@@ -874,6 +904,7 @@ class Feed:
     def __init__(self, folder=ROOT / 'runs', races=None):
         self.folder, self.races, self.path, self.offset = folder, races, None, 0
         self.guide = Guide()
+        self.bank_turns = False
         self.updated = 0
 
     def refresh(self, hud=None):
@@ -916,7 +947,7 @@ class Feed:
                         and 0 < t - self.guide.t < 0.75
                     )
                     if not continuation:
-                        self.guide = Guide()
+                        self.guide = Guide(bank_turns=race and self.bank_turns)
                     self.path, hud, self.guide.meters = path, None, None
                 elif race and clock_jump(t - self.guide.t, elapsed):
                     continue

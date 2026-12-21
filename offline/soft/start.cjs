@@ -3,10 +3,10 @@ const {spawn,execFileSync}=require('node:child_process'),fs=require('node:fs'),p
 const assert=require('node:assert/strict'),lines=require('node:readline'),{trainer}=require('./trainer.cjs');
 const check=process.argv.includes('--check'),url=require('node:url').pathToFileURL(__dirname+'/window.html').href;
 const release=require('../results/strategy-v18.json');
-const file='3stb8s30lipwk.js';
-// Тот же публичный модуль, что в расчёте v18. Передаём в память изолированному процессу, не сохраняем на диск.
-const source=execFileSync('/usr/bin/curl',['-q','-fsS','--connect-timeout','4','--max-time','12','--compressed',release.source+file],{maxBuffer:2**21,timeout:15000});
-assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),release.sha256[file],'Изменилась версия модели v18');
+// Старый адрес удалён. В проверенном клиенте v20 есть отдельная физика повторов v18.
+const bundle=require('../results/strategy-v20.json');
+const source=execFileSync('/usr/bin/curl',['-q','-fsS','--connect-timeout','4','--max-time','12','--compressed',release.source+bundle.source],{maxBuffer:2**21,timeout:15000});
+assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),bundle.sha256,'Изменился клиент с моделью v18');
 const solver=spawn(process.execPath,['--permission','--allow-fs-read=.','soft/soft.cjs'],{cwd:path.resolve(__dirname,'..'),stdio:['pipe','pipe','inherit','pipe']});
 solver.stdin.end(source);
 let chrome,id=0,sessionId,buffer='',closed=false,requests=new Map(),steps=0,ready=false;

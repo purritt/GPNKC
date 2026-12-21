@@ -345,6 +345,39 @@ class AdaptiveTests(unittest.TestCase):
         self.assertIsNone(self.g.kicks_left)
         self.assertIsNone(self.g.last_drop)
 
+    def test_hairpin_bank_waits_for_confirmed_pair_and_reanchors(self):
+        g = self.g
+        g.bank_turns = True
+        g.x, g.next_turn, g.next_boost, g.v = 254, 1, 3, 10
+        cue = self.tick(0.16, None, 2, speed=23, climb=False, tyre='M', wear=10)
+        self.assertEqual(cue[1:3], ('W', 'Копи турбо'))
+        g.x = 290
+        brake = self.tick(0.16, None, 2, speed=25, climb=False, tyre='M', wear=10)
+        self.assertIn('S', brake[1])
+        g.x = 295
+        cue = self.tick(0.16, None, 4, speed=19, climb=False, tyre='M', wear=10)
+        self.assertAlmostEqual(g.x, 312.5)
+        self.assertEqual((g.next_turn, g.boost_point(4)), (2, 320))
+        self.assertNotEqual(cue[1], 'ПРОБЕЛ')
+        self.assertEqual(self.tick(0.62, None, 4, speed=25, climb=False)[1], 'ПРОБЕЛ')
+        self.assertEqual(self.tick(0.16, None, 3.84, speed=27, climb=False)[1], 'ПРОБЕЛ')
+        self.assertEqual(self.tick(0.16, None, 0, speed=27, climb=False)[1], 'W')
+
+    def test_hairpin_bank_is_optional_and_single_charge_keeps_reference(self):
+        for enabled, tyre, charge, expected in (
+            (False, 'H', 2, 'ПРОБЕЛ'),
+            (True, 'H', 2, 'W'),
+            (True, 'S', 2, 'ПРОБЕЛ'),
+            (True, 'M', None, 'ПРОБЕЛ'),
+            (True, 'M', 0, 'W'),
+        ):
+            self.g = g = Guide(bank_turns=enabled)
+            g.t, g.synced, g.x, g.next_turn, g.next_boost, g.v = 21, True, 254, 1, 3, 10
+            self.assertEqual(self.tick(0.16, None, charge, 23, False, tyre=tyre, wear=0)[1], expected)
+            g.x, g.next_turn = 313, 2
+            self.tick(0.16, None, 2, 21, False, tyre=tyre, wear=0)
+            self.assertEqual(g.boost_point(4), BOOST[4][0])
+
     def test_turbo_drain_stops_without_new_press_until_due(self):
         self.g.x, self.g.next_boost = 439, 5
         self.tick(0.16, None, 2, speed=25, climb=False)

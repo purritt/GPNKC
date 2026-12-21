@@ -6,23 +6,32 @@ const report=require('../results/strategy-v18.json'),ghost=require('../results/g
 const ref=report.quali.laps.light,out=ghost.lightsOut;
 assert.equal(hash(JSON.stringify(raw)),report.track);
 const source=require('node:fs').readFileSync(0,'utf8');
-const fn=source.split('595248,421432,874284,15592,')[1]?.split(',33538,a=>')[0];
-assert(fn&&hash(fn)===report.physics,'Не совпадает расчётный модуль v18');
-const modules=vm.runInNewContext(`
+const bundle=require('../results/strategy-v20.json');
+assert.equal(hash(source),bundle.sha256);
+assert.equal(bundle.track,report.track);
+const registry=source.split('507420,381162,902593,515723,367413,368644,400340,')[1].split(',47442,a=>')[0];
+const slip=source.split(',47442,')[1].split(',425296,131992,')[0];
+const old=source.split(',425296,131992,')[1].split(',595248,421432,874284,15592,')[0];
+const physics20=source.split('595248,421432,874284,15592,')[1].split(',33538,a=>')[0];
+assert.equal(hash(registry),bundle.historicalRegistry);
+assert.equal(hash(physics20),bundle.physics);
+const r=vm.runInNewContext(`
  const table=Object.create(null);
- (${fn})({s(arr,id=15592){
+ function load(fn,fallback){fn({i(id){return table[id]},s(arr,id=fallback){
    const exports=table[id]=Object.create(null);
    for(let i=0;i<arr.length;i+=3){
      if(arr[i+1]!==0)throw Error('Неожиданный формат модели');
      exports[arr[i]]=arr[i+2];
    }
- }});table`,Object.create(null),{contextCodeGeneration:{strings:false,wasm:false},timeout:500});
-const r=modules[595248],u=modules[874284],t=r.compileTrack(raw);
+ }})}
+ load(${physics20},15592);load(${slip},47442);load(${old},131992);load(${registry},400340);
+ table[507420].G(18)`,Object.create(null),{contextCodeGeneration:{strings:false,wasm:false},timeout:500});
+const t=r.compileTrack(raw);
 assert.equal(r.MODEL_VERSION,18);assert.equal(r.STEPS_PER_SECOND,60);assert(!t.pit);
 assert.equal(ghost.version,r.MODEL_VERSION);assert.equal(ghost.reaction,ref.atStep);
 assert.equal(ghost.lap,ref.ms);assert.deepEqual(ghost.splits,ref.split);
 const keys={$:r.GAS,G:r.BRAKE,o:r.KICK,y:r.LEFT,F:r.RIGHT,N:r.TURBO};
-const w=r.createRace(t,1,out,1),s=w.scooters[0];r.chooseTyres(w,0,u.D(u.a,0));
+const w=r.createRace(t,1,out,1),s=w.scooters[0];r.chooseTyres(w,0,0);
 function step(world,mask){
  r.stepWorld(t,world,[mask]);const rider=world.scooters[0];rider.tyreMetres=0;
  assert.equal(rider.tyre,0);return rider;

@@ -49,6 +49,7 @@ body{overflow:hidden}#stats,#resources{pointer-events:none}#stats{gap:16px}#spee
     <header><div><div class="tag">Тренировка · офлайн</div><h1>Откуда поедем?</h1><small>Цифра или клик по трассе — старт с места духа. Дальше едешь без остановок.</small></div><b class="ref" id="record"></b></header>
     <div id="select"><svg id="course" viewBox="26 136 522 412" aria-label="Выбери место на траектории духа"></svg><div id="parts"></div></div>
     <footer><div><div id="preview">Готовим эталон…</div><small>WASD или стрелки · E — толчок · Пробел — турбо</small></div>
+      <label><input id="bankTurns" type="checkbox"> Копить турбо у шпилек</label>
       <div><button id="back">Назад</button><button id="fromStart">Весь круг · 0</button></div></footer>
   </section>
 </div>
@@ -289,7 +290,7 @@ function startPractice(){
     place($('me'),rider);place($('other'),spirit);
     $('guide').hidden=done;
     if(!done){
-      const c=coach.cue(rider,where);
+      const c=coach.cue(rider,where,$('bankTurns').checked);
       $('guide').className=c.color==='turbo'&&c.beat?'combo':c.color||(c.beat?'kick':'');
       $('remaining').hidden=!c.left;$('left').textContent=c.left||'';
       $('hint').textContent=c.hint;$('action').textContent=c.action;

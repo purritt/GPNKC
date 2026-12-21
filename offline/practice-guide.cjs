@@ -97,7 +97,7 @@ function practiceGuide(m,t,line,log){
       return {action:'S · тормози '+dir,detail:'До '+target+' км/ч · затем W',color:'stop'};
     }
   }
-  function cue(s,ref=target(s)){
+  function cue(s,ref=target(s),bankTurns=false){
     const x=s.progress,v=Math.max(1,s.speed),hint=route(s);
     if(s.down)return {hint,action:'Падение',detail:'Выпрями руль · затем W',color:'stop'};
     const turn=corner(s,ref.tick);
@@ -107,8 +107,13 @@ function practiceGuide(m,t,line,log){
     if(x>=sign&&x<exit)return {...base,action:'W · зона 10'};
     if(x>=1187&&x<1207)return {...base,action:'Отпусти пробел',detail:'Сохрани АКБ на подъём'};
     if(x>=1207&&x<1289&&s.charge)return {...base,action:'W · сохрани турбо'};
-    const boost=boosts.find(b=>x<=b.end+3);
-    if(!boost||!s.charge)return base;
+    if(!s.charge)return base;
+    if(bankTurns&&x>=246&&x<314&&s.taken[2]&&!s.taken[3]&&!s.turbo&&s.charge===2*m.A){
+      return {...base,action:'W · копи турбо',detail:'После правого виража — АКБ слева'};
+    }
+    const pair=bankTurns&&x>=312&&x<385&&s.taken[2]&&s.taken[3]&&(s.charge>2*m.A||s.turbo);
+    const boost=pair?{start:320}:boosts.find(b=>x<=b.end+3);
+    if(!boost)return base;
     const wait=(boost.start-x)/v;
     if(wait>.17)return wait<=1.5?{...base,action:'Турбо через '+seconds(wait)}:base;
     const limit=x<sign&&x>1350?sign:x>1160&&x<1187?1187:Infinity;
